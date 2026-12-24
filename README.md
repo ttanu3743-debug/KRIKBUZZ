@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # Krikbuzz Live — Real-Time AI Cricket Match Centre
 
 Clean two-folder setup so **`frontend/`** and **`backend/`** connect automatically with zero hassle.
@@ -82,3 +83,6 @@ Open **`http://localhost:5175`** — both apps are automatically connected!
 | `GET` / `POST` | `/api/matches/:id/chat` | Load / send moderated fan chat (`5 msgs / 10s`, HTTP `422` on abuse) |
 | `POST` | `/api/matches/:id/ask` | Ask the Match AI grounded in MongoDB stats |
 | `WS` | `/ws?matchId=demo&since=<seq>` | Live ball stream, replay, commentary & chat |
+=======
+# KRIKBUZZ
+>>>>>>> 2a0d4f1e03ffd3969856831635291b473477fd9e
