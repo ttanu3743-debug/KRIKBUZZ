@@ -1,0 +1,62 @@
+import http from 'node:http';
+import { createApp } from './app.js';
+import { connectDatabase, disconnectDatabase } from './config/db.js';
+import { connectPostgres, disconnectPostgres } from './config/postgres.js';
+import { env } from './config/env.js';
+import {
+  startCricketApiSync,
+  stopCricketApiSync,
+} from './services/cricketApi/matchSync.service.js';
+import { startDemoSimulator, stopDemoSimulator } from './simulator/matchSimulator.js';
+import { initSocket } from './socket/index.js';
+
+const app = createApp();
+const server = http.createServer(app);
+
+initSocket(server);
+
+const start = async () => {
+  const [mongoConnected] = await Promise.all([
+    connectDatabase(),
+    connectPostgres(),
+  ]);
+
+  if (mongoConnected) {
+    startDemoSimulator();
+    startCricketApiSync();
+  }
+
+  server.on('error', (err) => {
+    if (err.code === 'EADDRINUSE') {
+      console.error(
+        `[Krikbuzz Live API] Port ${env.port} is already in use. ` +
+          'Stop the other running backend terminal (or change PORT in backend/.env) and try again.'
+      );
+      process.exit(1);
+    }
+    console.error('[Krikbuzz Live API] Server error:', err);
+    process.exit(1);
+  });
+
+  server.listen(env.port, () => {
+    console.log(
+      `[Krikbuzz Live API] Listening on http://localhost:${env.port} (${env.nodeEnv})`
+    );
+    console.log('[Krikbuzz Live WS] Socket.IO ready on path /ws');
+  });
+};
+
+start();
+
+const shutdown = (signal) => {
+  console.log(`[Krikbuzz Live API] Received ${signal}. Shutting down...`);
+  stopDemoSimulator();
+  stopCricketApiSync();
+  server.close(async () => {
+    await Promise.all([disconnectDatabase(), disconnectPostgres()]);
+    process.exit(0);
+  });
+};
+
+process.on('SIGINT', () => shutdown('SIGINT'));
+process.on('SIGTERM', () => shutdown('SIGTERM'));

@@ -1,0 +1,136 @@
+@import "tailwindcss";
+
+@theme {
+  /* Disciplined matte sports-broadcast slate palette */
+  --color-navy-950: #0b1017;
+  --color-navy-900: #111822;
+  --color-navy-850: #161f2c;
+  --color-navy-800: #1c2635;
+  --color-navy-750: #222e40;
+  --color-navy-700: #2a374b;
+  --color-navy-600: #394a63;
+
+  /* Restrained broadcast sports accents */
+  --color-live-400: #34d399;
+  --color-live-500: #1ea85d;
+  --color-live-600: #168a4b;
+
+  --color-pitch-400: #5aa5f5;
+  --color-pitch-500: #2f80ed;
+  --color-pitch-600: #1e66c8;
+
+  --color-amber-glow: #e5a93c;
+  --color-coral-500: #e06d3b;
+  --color-coral-600: #c75a2b;
+
+  --color-wicket-400: #f06565;
+  --color-wicket-500: #d93838;
+  --color-wicket-600: #b82929;
+
+  --color-royal-500: #5b7cfa;
+  --color-royal-600: #4263eb;
+
+  --font-sans: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-display: "Plus Jakarta Sans", "Inter", system-ui, sans-serif;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--color-navy-950);
+    color: #e6ebf2;
+    font-family: var(--font-sans);
+    min-height: 100vh;
+    overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  button,
+  a {
+    cursor: pointer;
+  }
+
+  /* Crisp scrollbar matching matte slate theme */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: #0b1017;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: #2a374b;
+    border-radius: 9999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: #394a63;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@keyframes live-dot {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.live-dot {
+  animation: live-dot 1.6s ease-in-out infinite;
+}
+
+.animate-slide-up {
+  animation: fade-in 0.2s ease-out both;
+}
+
+/* Flat, subtle broadcast surfaces (no neon radial blobs) */
+.stadium-glow {
+  background-color: #111822;
+}
+
+.over-summary-bar {
+  background-color: #1a2433;
+  border-left: 3px solid #e5a93c;
+}
+
+.prediction-surface {
+  background-color: #111822;
+}
+
+.prediction-selected-btn {
+  background-color: #e5a93c;
+  color: #0b1017;
+}
+
+.cricket-turf {
+  background: radial-gradient(
+    circle at 50% 50%,
+    #256f42 0%,
+    #1f5e38 62%,
+    #184a2c 100%
+  );
+}

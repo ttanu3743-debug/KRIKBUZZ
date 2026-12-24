@@ -1,0 +1,30 @@
+{
+  "name": "krikbuzz-live-backend",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Backend API, ball simulator, Socket.IO & AI server for Krikbuzz Live (India AI Open Round 2)",
+  "type": "module",
+  "main": "src/server.js",
+  "scripts": {
+    "dev": "node --watch src/server.js",
+    "start": "node src/server.js"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "dependencies": {
+    "@prisma/client": "^6.6.0",
+    "bcryptjs": "^3.0.3",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "helmet": "^8.1.0",
+    "jsonwebtoken": "^9.0.3",
+    "mongoose": "^9.13.6",
+    "morgan": "^1.10.0",
+    "socket.io": "^4.8.4"
+  },
+  "devDependencies": {
+    "prisma": "^6.6.0"
+  }
+}
