@@ -11,6 +11,13 @@ import { startDemoSimulator, stopDemoSimulator } from './simulator/matchSimulato
 import { initSocket } from './socket/index.js';
 
 const app = createApp();
+app.get("/", (req, res) => {
+  res.status(200).json({
+    success: true,
+    message: "KRIKBUZZ Live API is running!"
+  });
+});
+
 const server = http.createServer(app);
 
 initSocket(server);
@@ -60,9 +67,4 @@ const shutdown = (signal) => {
 
 process.on('SIGINT', () => shutdown('SIGINT'));
 process.on('SIGTERM', () => shutdown('SIGTERM'));
-app.get("/", (req, res) => {
-  res.status(200).json({
-    success: true,
-    message: "KRIKBUZZ Live API is running!"
-  });
-});
+
