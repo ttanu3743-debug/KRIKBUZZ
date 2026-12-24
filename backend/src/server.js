@@ -30,7 +30,7 @@ const start = async () => {
     if (err.code === 'EADDRINUSE') {
       console.error(
         `[Krikbuzz Live API] Port ${env.port} is already in use. ` +
-          'Stop the other running backend terminal (or change PORT in backend/.env) and try again.'
+        'Stop the other running backend terminal (or change PORT in backend/.env) and try again.'
       );
       process.exit(1);
     }
@@ -60,3 +60,9 @@ const shutdown = (signal) => {
 
 process.on('SIGINT', () => shutdown('SIGINT'));
 process.on('SIGTERM', () => shutdown('SIGTERM'));
+app.get("/", (req, res) => {
+  res.status(200).json({
+    success: true,
+    message: "KRIKBUZZ Live API is running!"
+  });
+});
