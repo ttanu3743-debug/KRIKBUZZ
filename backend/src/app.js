@@ -8,6 +8,12 @@ import { notFoundHandler, errorHandler } from './middleware/errorHandler.js';
 
 export const createApp = () => {
   const app = express();
+  app.get('/', (req, res) => {
+    res.status(200).json({
+      success: true,
+      message: 'KRIKBUZZ Live API is running!'
+    });
+  });
 
   app.use(helmet());
 
