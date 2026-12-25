@@ -15,6 +15,32 @@ import {
   simulateOneBall,
 } from '../simulator/matchSimulator.js';
 import { classifyMatchCategory } from '../utils/matchCategory.js';
+import { buildKnownTeamSquads } from '../services/knownSquads.service.js';
+
+const isValidUpcomingDoc = (doc) => {
+  if (!doc || doc.isDemo || doc.status !== 'upcoming') return true;
+  const batName = String(doc.battingTeam?.name || doc.battingTeam?.code || '').trim().toLowerCase();
+  const bowlName = String(doc.bowlingTeam?.name || doc.bowlingTeam?.code || '').trim().toLowerCase();
+  const isTbc = (v) =>
+    !v || v === 'tbc' || v === 'team tbc' || v === 'team a' || v === 'team b';
+  if (isTbc(batName) || isTbc(bowlName) || batName === bowlName) return false;
+  const startMs = doc.startTime ? new Date(doc.startTime).getTime() : NaN;
+  if (Number.isNaN(startMs)) return false;
+  return startMs >= Date.now() - 15 * 60_000;
+};
+
+const isStaleLiveDoc = (doc) => {
+  if (!doc || doc.isDemo || doc.status !== 'live') return false;
+  const now = Date.now();
+  const syncedMs = doc.rawSyncedAt ? new Date(doc.rawSyncedAt).getTime() : 0;
+  const startMs = doc.startTime ? new Date(doc.startTime).getTime() : 0;
+  const staleSync = !syncedMs || now - syncedMs > 2 * 60 * 60_000;
+  if (!staleSync) return false;
+  const fmt = String(doc.format || '').toUpperCase();
+  if (fmt === 'T20' && startMs && now - startMs > 4 * 60 * 60_000) return true;
+  if (fmt === 'ODI' && startMs && now - startMs > 9 * 60 * 60_000) return true;
+  return Boolean(syncedMs && now - syncedMs > 6 * 60 * 60_000);
+};
 
 /**
  * GET /api/matches?status=live|upcoming|completed&format=&q=&year=&includeDemo=true&page=1&limit=30
@@ -103,15 +129,24 @@ export const listMatches = async (req, res, next) => {
           ? { completedAt: -1, updatedAt: -1 }
           : { isDemo: 1, updatedAt: -1 };
 
-    const [allRealDocs, docs, batNames, bowlNames] = await Promise.all([
+    const [allRealDocs, docs] = await Promise.all([
       Match.find({ isDemo: false })
-        .select('status tournament series title battingTeam.name bowlingTeam.name'),
-      Match.find(filter).sort(sort),
-      Match.distinct('battingTeam.name', { isDemo: false }),
-      Match.distinct('bowlingTeam.name', { isDemo: false }),
+        .select('status format startTime rawSyncedAt tournament series title battingTeam.name battingTeam.code bowlingTeam.name bowlingTeam.code')
+        .lean(),
+      Match.find(filter)
+        .select('-squads -scorecardInnings -allBatters -allBowlers -activeBatters -recentUpdates')
+        .sort(sort)
+        .lean(),
     ]);
 
-    // Compute accurate counts across the 3 categories & 3 statuses
+    // Derive distinct team names in memory from allRealDocs (saves 2 MongoDB round-trips!)
+    const teamNameSet = new Set();
+    for (const d of allRealDocs) {
+      if (d.battingTeam?.name) teamNameSet.add(d.battingTeam.name.trim());
+      if (d.bowlingTeam?.name) teamNameSet.add(d.bowlingTeam.name.trim());
+    }
+
+    // Compute accurate counts across the 3 categories & 3 statuses (excluding stale stuck-live matches)
     const counts = {
       total: { live: 0, upcoming: 0, completed: 0, all: 0 },
       india_state: { live: 0, upcoming: 0, completed: 0, all: 0 },
@@ -119,29 +154,36 @@ export const listMatches = async (req, res, next) => {
       international: { live: 0, upcoming: 0, completed: 0, all: 0 },
     };
     for (const d of allRealDocs) {
+      if (d.status === 'upcoming' && !isValidUpcomingDoc(d)) continue;
       const cat = classifyMatchCategory(d);
-      if (counts[cat] && ['live', 'upcoming', 'completed'].includes(d.status)) {
-        counts[cat][d.status] += 1;
+      const effectiveStatus = isStaleLiveDoc(d) ? 'completed' : d.status;
+      if (counts[cat] && ['live', 'upcoming', 'completed'].includes(effectiveStatus)) {
+        counts[cat][effectiveStatus] += 1;
         counts[cat].all += 1;
-        counts.total[d.status] += 1;
+        counts.total[effectiveStatus] += 1;
         counts.total.all += 1;
       }
     }
 
-    const filteredDocs = ['india_state', 'india_intl', 'international'].includes(category)
+    let filteredDocs = ['india_state', 'india_intl', 'international'].includes(category)
       ? docs.filter((d) => classifyMatchCategory(d) === category)
       : docs;
+    if (status === 'live') {
+      filteredDocs = filteredDocs.filter((d) => !isStaleLiveDoc(d));
+    } else if (status === 'upcoming') {
+      filteredDocs = filteredDocs.filter(isValidUpcomingDoc);
+    } else if (!status) {
+      filteredDocs = filteredDocs.filter(
+        (d) => d.status !== 'upcoming' || isValidUpcomingDoc(d)
+      );
+    }
 
     const total = filteredDocs.length;
     const pagedDocs = filteredDocs.slice(skip, skip + limit);
 
-    const availableCountries = [
-      ...new Set(
-        [...batNames, ...bowlNames]
-          .filter((n) => n && n.toLowerCase() !== 'tbc' && n.toLowerCase() !== 'team a' && n.toLowerCase() !== 'team b')
-          .map((n) => n.trim())
-      ),
-    ].sort((a, b) => a.localeCompare(b));
+    const availableCountries = [...teamNameSet]
+      .filter((n) => n && n.toLowerCase() !== 'tbc' && n.toLowerCase() !== 'team a' && n.toLowerCase() !== 'team b')
+      .sort((a, b) => a.localeCompare(b));
 
     return res.status(200).json({
       matches: pagedDocs.map(serializeMatch),
@@ -172,6 +214,9 @@ export const getMatchById = async (req, res, next) => {
     if (!matchId) {
       return res.status(400).json({ error: 'Match ID is required.' });
     }
+    if (matchId === 'demo') {
+      await ensureDemoMatch('demo');
+    }
     const { match: doc, rateLimited, retryInSec, error: syncError } = await syncMatchDetails(matchId, {
       needSquad: true,
       needScorecard: true,
@@ -179,8 +224,16 @@ export const getMatchById = async (req, res, next) => {
     if (!doc) {
       return res.status(404).json({ error: 'Match not found.' });
     }
+    const serialized = serializeMatch(doc);
+    if (!serialized.isDemo && serialized.squads.length === 0) {
+      const known = await buildKnownTeamSquads(doc);
+      if (known.squads.length > 0) {
+        serialized.squads = known.squads;
+        serialized.squadSource = known.squadSource;
+      }
+    }
     return res.status(200).json({
-      match: serializeMatch(doc),
+      match: serialized,
       rateLimited: Boolean(rateLimited),
       retryInSec: retryInSec || 0,
       syncError: syncError || '',

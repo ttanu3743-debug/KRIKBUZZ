@@ -93,8 +93,40 @@ const buildRealViewModel = (realMatch, storedBalls = []) => {
     aiTag: b.commentaryProvider === 'gemini',
   }));
 
+  const latestBall = storedBalls[0] || null;
+  const lastEightBalls = storedBalls
+    .slice(0, 8)
+    .reverse()
+    .map((b) => ({
+      seq: b.seq,
+      label: b.outcome,
+      kind: inferBallKind(b.outcome),
+    }));
+  const currentOverNum = latestBall ? latestBall.over : null;
+  const currentOverBalls =
+    currentOverNum !== null
+      ? storedBalls.filter((b) => b.over === currentOverNum).reverse()
+      : [];
+  const thisOver =
+    currentOverBalls.length > 0
+      ? {
+          number: currentOverNum + 1,
+          slots: Array.from({ length: 6 }, (_, i) => {
+            const b = currentOverBalls[i];
+            return b ? { label: b.outcome, kind: inferBallKind(b.outcome) } : null;
+          }),
+        }
+      : null;
+  const lastEvent = latestBall
+    ? {
+        title: latestBall.outcome === 'W' ? 'WICKET!' : latestBall.outcome === '6' ? 'SIX!' : latestBall.outcome === '4' ? 'FOUR!' : `${latestBall.outcome}`,
+        subtitle: latestBall.commentary || `${latestBall.bowler} to ${latestBall.batter}`,
+      }
+    : null;
+
   const matchView = {
     id: realMatch.matchId,
+    isDemo: Boolean(realMatch.isDemo),
     hasBallStream: storedBalls.length > 0,
     format: realMatch.format || '',
     series: realMatch.tournament || realMatch.series || realMatch.title || 'Live Cricket',
@@ -115,7 +147,7 @@ const buildRealViewModel = (realMatch, storedBalls = []) => {
     crr,
     rrr,
     partnership: realMatch.partnership || null,
-    lastEvent: null,
+    lastEvent,
     winProbability: {
       battingTeam: batTeam.code,
       bowlingTeam: bowlTeam.code,
@@ -146,8 +178,8 @@ const buildRealViewModel = (realMatch, storedBalls = []) => {
         overs: hasSecondScore ? firstInn.overs : '0.0',
       },
     },
-    thisOver: null,
-    lastEightBalls: [],
+    thisOver,
+    lastEightBalls,
     activeBatters: Array.isArray(realMatch.activeBatters) ? realMatch.activeBatters : [],
     activeBowler: realMatch.activeBowler || null,
     inningsSummaries: Array.isArray(realMatch.inningsSummaries)
@@ -224,40 +256,82 @@ export default function HomePage({ onPushAlert }) {
     userIdRef.current = user?.id || null;
   }, [user?.id]);
 
-  // Load real live world matches (if none live right now, gracefully show real recently finished / upcoming)
+  // Load ONLY real live & upcoming matches (no past results or TBC placeholders on the Live Scores page)
   useEffect(() => {
     let active = true;
     const loadWorldMatches = async () => {
       if (cachedHomeMatches.length === 0) setLoading(true);
       setLoadError('');
       try {
-        const [{ data: liveResp }, { data: allResp }] = await Promise.all([
+        const [{ data: liveResp }, { data: upcomingResp }] = await Promise.all([
           fetchMatches({ status: 'live', limit: 25 }),
-          fetchMatches({ limit: 35 }),
+          fetchMatches({ status: 'upcoming', limit: 60 }),
         ]);
         if (!active) return;
 
-        const liveList = Array.isArray(liveResp?.matches) ? liveResp.matches : [];
-        const allList = Array.isArray(allResp?.matches) ? allResp.matches : [];
-
-        // Order: live first -> India Intl upcoming -> Other International -> India State -> Results
-        const rank = (m) => {
-          if (m.status === 'live') return 0;
-          if (m.status === 'upcoming' && m.category === 'india_intl') return 1;
-          if (m.status === 'upcoming' && m.category === 'international') return 2;
-          if (m.status === 'upcoming' && m.category === 'india_state') return 3;
-          if (m.status === 'completed' && m.category === 'india_intl') return 4;
-          return 5;
+        const isNamed = (m) => {
+          const a = String(m?.battingTeam?.name || m?.battingTeam?.code || '').trim().toLowerCase();
+          const b = String(m?.bowlingTeam?.name || m?.bowlingTeam?.code || '').trim().toLowerCase();
+          return Boolean(a && b && a !== 'tbc' && b !== 'tbc' && a !== b);
         };
 
+        const isStaleLive = (m) => {
+          if (!m || m.status !== 'live') return false;
+          const nowTs = Date.now();
+          const syncedTs = m.rawSyncedAt ? new Date(m.rawSyncedAt).getTime() : 0;
+          const startTs = m.startTime ? new Date(m.startTime).getTime() : 0;
+          if (syncedTs && nowTs - syncedTs <= 2 * 60 * 60_000) return false;
+          const fmt = String(m.format || '').toUpperCase();
+          if (fmt === 'T20' && startTs && nowTs - startTs > 4 * 60 * 60_000) return true;
+          if (fmt === 'ODI' && startTs && nowTs - startTs > 9 * 60 * 60_000) return true;
+          return Boolean(syncedTs && nowTs - syncedTs > 6 * 60 * 60_000);
+        };
+
+        const liveList = (Array.isArray(liveResp?.matches) ? liveResp.matches : []).filter(
+          (m) => isNamed(m) && !isStaleLive(m)
+        );
+        const upcomingList = (Array.isArray(upcomingResp?.matches) ? upcomingResp.matches : []).filter(isNamed);
+        const now = Date.now();
+
+        // If no real live match is active right now, show the live DEMO match (IND vs AUS)
+        // clearly badged as DEMO so every live feature (ball stream, AI, chat, predictions) works 24/7.
+        let demoFallback = null;
+        if (liveList.length === 0) {
+          try {
+            const { data: demoData } = await fetchMatchById('demo');
+            if (demoData?.match) {
+              demoFallback = { ...demoData.match, isDemo: true, status: 'live' };
+            }
+          } catch {
+            // Demo unavailable — fall back cleanly to upcoming real matches
+          }
+        }
+
+        const catRank = (c) => (c === 'india_intl' ? 0 : c === 'international' ? 1 : 2);
         const mergedMap = new Map();
-        for (const m of [...liveList, ...allList]) {
+        if (demoFallback) {
+          mergedMap.set(demoFallback.matchId, demoFallback);
+        }
+        for (const m of [...liveList, ...upcomingList]) {
           if (m?.matchId) mergedMap.set(m.matchId, m);
         }
-        const list = [...mergedMap.values()].sort((a, b) => rank(a) - rank(b));
+        const list = [...mergedMap.values()].sort((a, b) => {
+          if (a.status === 'live' && b.status !== 'live') return -1;
+          if (b.status === 'live' && a.status !== 'live') return 1;
+          if (a.status === 'live' && b.status === 'live') {
+            return Number(Boolean(a.isDemo)) - Number(Boolean(b.isDemo));
+          }
+          const ta = a.startTime ? new Date(a.startTime).getTime() : Infinity;
+          const tb = b.startTime ? new Date(b.startTime).getTime() : Infinity;
+          const aFuture = ta >= now - 15 * 60_000;
+          const bFuture = tb >= now - 15 * 60_000;
+          if (aFuture !== bFuture) return aFuture ? -1 : 1;
+          if (aFuture && bFuture && ta !== tb) return ta - tb;
+          return catRank(a.category) - catRank(b.category);
+        });
 
         const nextFallback = liveList.length === 0 ? 'upcoming' : '';
-        const nextCounts = allResp?.counts || liveResp?.counts || null;
+        const nextCounts = upcomingResp?.counts || liveResp?.counts || null;
         setShowingFallbackStatus(nextFallback);
         if (nextCounts) {
           setCounts(nextCounts);
@@ -271,7 +345,7 @@ export default function HomePage({ onPushAlert }) {
             ? urlMatchId
             : prev && list.some((m) => m.matchId === prev)
               ? prev
-              : liveList[0]?.matchId || list[0]?.matchId || '';
+              : liveList[0]?.matchId || demoFallback?.matchId || list[0]?.matchId || '';
           cachedHomeSelectedId = nextId;
           return nextId;
         });
@@ -396,15 +470,48 @@ export default function HomePage({ onPushAlert }) {
     const handleRealMatchUpdate = (payload) => {
       const updated = payload?.match || payload;
       if (!updated || !updated.matchId || updated.isDemo) return;
+      const isNowLive = updated.status === 'live';
+
       setRealMatches((prev) => {
-        const exists = prev.some((m) => m.matchId === updated.matchId);
-        if (exists) {
-          return prev.map((m) =>
-            m.matchId === updated.matchId ? { ...m, ...updated } : m
-          );
-        }
-        return [updated, ...prev];
+        const filtered =
+          isNowLive && urlMatchId !== 'demo'
+            ? prev.filter((m) => !m.isDemo)
+            : prev;
+        const exists = filtered.some((m) => m.matchId === updated.matchId);
+        const nextList = exists
+          ? filtered.map((m) =>
+              m.matchId === updated.matchId ? { ...m, ...updated } : m
+            )
+          : [updated, ...filtered];
+        return [...nextList].sort((a, b) => {
+          if (a.status === 'live' && b.status !== 'live') return -1;
+          if (b.status === 'live' && a.status !== 'live') return 1;
+          return 0;
+        });
       });
+
+      // Auto-switch from DEMO (or when a real match just went LIVE) straight into Live Commentary
+      if (
+        isNowLive &&
+        urlMatchId !== 'demo' &&
+        (payload?.wentLive || activeMatchId === 'demo' || !activeMatchId)
+      ) {
+        setSelectedMatchId(updated.matchId);
+        setActiveTab('live');
+        setSearchParams({ match: updated.matchId });
+        if (onPushAlert) {
+          const bat = updated.battingTeam?.name || updated.battingTeam?.code || 'Match';
+          const bowl = updated.bowlingTeam?.name || updated.bowlingTeam?.code || '';
+          onPushAlert({
+            id: `live-${updated.matchId}`,
+            kind: 'four',
+            badge: 'LIVE',
+            title: bowl ? `${bat} vs ${bowl} is LIVE!` : `${bat} is LIVE!`,
+            body: updated.statusText || 'Switched automatically to live score & commentary.',
+            time: 'Now',
+          });
+        }
+      }
     };
 
     const handlePredictionSettled = (payload) => {
@@ -441,15 +548,101 @@ export default function HomePage({ onPushAlert }) {
       }
     };
 
+    const handleLiveBall = (payload) => {
+      if (!payload || payload.type !== 'ball') return;
+      if (payload.matchId && payload.matchId !== activeMatchId) return;
+      if (payload.match?.matchId) {
+        setRealMatches((prev) => {
+          const exists = prev.some((m) => m.matchId === payload.match.matchId);
+          if (exists) {
+            return prev.map((m) =>
+              m.matchId === payload.match.matchId ? { ...m, ...payload.match } : m
+            );
+          }
+          return [payload.match, ...prev];
+        });
+      }
+      setStoredCommentary((prev) => {
+        if (prev.some((b) => b.seq === payload.seq)) return prev;
+        return [payload, ...prev].slice(0, 60);
+      });
+    };
+
+    const handleBallCommentary = (payload) => {
+      if (!payload || !payload.seq) return;
+      setStoredCommentary((prev) =>
+        prev.map((b) =>
+          b.seq === payload.seq
+            ? {
+                ...b,
+                commentary: payload.commentary,
+                commentaryProvider: payload.commentaryProvider || payload.provider || 'gemini',
+              }
+            : b
+        )
+      );
+    };
+
     socket.on('match_update', handleRealMatchUpdate);
+    socket.on('ball', handleLiveBall);
+    socket.on('commentary', handleBallCommentary);
     socket.on('prediction_settled', handlePredictionSettled);
 
     return () => {
       socket.off('match_update', handleRealMatchUpdate);
+      socket.off('ball', handleLiveBall);
+      socket.off('commentary', handleBallCommentary);
       socket.off('prediction_settled', handlePredictionSettled);
       socket.disconnect();
     };
-  }, [activeMatchId, onPushAlert]);
+  }, [activeMatchId, onPushAlert, urlMatchId, setSearchParams]);
+
+  // Lightweight 60s MongoDB check while watching DEMO so any newly started real live match
+  // automatically moves to the top slot & opens Live Commentary even if a socket event was missed.
+  useEffect(() => {
+    if (urlMatchId === 'demo') return undefined;
+    const isViewingDemo = activeMatch?.isDemo;
+    if (!isViewingDemo) return undefined;
+
+    const timer = setInterval(async () => {
+      try {
+        const { data } = await fetchMatches({ status: 'live', limit: 10 });
+        const liveMatches = Array.isArray(data?.matches) ? data.matches : [];
+        const firstRealLive = liveMatches.find((m) => m && !m.isDemo && m.status === 'live');
+        if (!firstRealLive) return;
+
+        setRealMatches((prev) => {
+          const withoutDemo = prev.filter((m) => !m.isDemo);
+          const merged = new Map(withoutDemo.map((m) => [m.matchId, m]));
+          for (const m of liveMatches) {
+            if (m?.matchId) merged.set(m.matchId, m);
+          }
+          return [...merged.values()].sort((a, b) => {
+            if (a.status === 'live' && b.status !== 'live') return -1;
+            if (b.status === 'live' && a.status !== 'live') return 1;
+            return 0;
+          });
+        });
+        setSelectedMatchId(firstRealLive.matchId);
+        setActiveTab('live');
+        setSearchParams({ match: firstRealLive.matchId });
+        if (onPushAlert) {
+          onPushAlert({
+            id: `live-${firstRealLive.matchId}`,
+            kind: 'four',
+            badge: 'LIVE',
+            title: `${firstRealLive.battingTeam?.name || 'Live'} vs ${firstRealLive.bowlingTeam?.name || ''} is LIVE!`,
+            body: firstRealLive.statusText || 'Switched automatically to live score & commentary.',
+            time: 'Now',
+          });
+        }
+      } catch {
+        // Ignore transient poll error
+      }
+    }, 60_000);
+
+    return () => clearInterval(timer);
+  }, [activeMatch?.isDemo, urlMatchId, onPushAlert, setSearchParams]);
 
   const handleSelectMatch = (matchId) => {
     setSelectedMatchId(matchId);
@@ -466,7 +659,6 @@ export default function HomePage({ onPushAlert }) {
     return realMatches.filter((m) => m.category === tickerCategory);
   }, [realMatches, tickerCategory]);
 
-  const tickerRef = useRef(null);
   const carouselRef = useRef(null);
   const scrollRow = (ref, dir) => {
     ref.current?.scrollBy({ left: dir * 320, behavior: 'smooth' });
@@ -474,81 +666,6 @@ export default function HomePage({ onPushAlert }) {
 
   return (
     <div className="space-y-6">
-      {/* Crisp MATCH TICKER Bar (matches Figma reference in Light & Dark modes) */}
-      <section
-        aria-label="Match ticker"
-        className="flex items-center overflow-hidden rounded-2xl border border-navy-750 bg-navy-900 shadow-sm"
-      >
-        <div className="flex shrink-0 items-center gap-2 border-r border-navy-750 px-4 py-3 text-[11px] font-bold uppercase tracking-[0.1em] text-live-500">
-          <span className="h-2 w-2 rounded-full bg-live-500" />
-          <span className="hidden sm:inline">Match Ticker</span>
-        </div>
-
-        {loading && visibleTickerMatches.length === 0 ? (
-          <div className="flex flex-1 items-center gap-3 px-4 py-3">
-            {[1, 2, 3, 4].map((i) => (
-              <div
-                key={i}
-                className="h-5 w-32 shrink-0 animate-pulse rounded-full bg-navy-800"
-              />
-            ))}
-          </div>
-        ) : visibleTickerMatches.length === 0 ? (
-          <p className="px-4 py-3 text-xs text-[#61746a]">
-            No {showingFallbackStatus || 'live'} matches right now. Open{' '}
-            <Link to="/matches" className="font-semibold text-live-500 hover:underline">
-              Schedule
-            </Link>
-            .
-          </p>
-        ) : (
-          <div
-            ref={tickerRef}
-            className="no-scrollbar flex flex-1 items-center divide-x divide-navy-750 overflow-x-auto"
-          >
-            {visibleTickerMatches.map((m) => {
-              const isSelected = activeMatch?.matchId === m.matchId;
-              const bat = m.battingTeam || { code: 'T1', name: 'Team 1' };
-              const bowl = m.bowlingTeam || { code: 'T2', name: 'Team 2' };
-              const inn2 = m.firstInningsSummary;
-              return (
-                <button
-                  key={m.matchId}
-                  type="button"
-                  onClick={() => handleSelectMatch(m.matchId)}
-                  className={`flex shrink-0 items-center gap-2.5 px-4 py-3 text-left transition-colors ${isSelected ? 'bg-navy-850' : 'hover:bg-navy-850/60'
-                    }`}
-                >
-                  <span
-                    className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${m.status === 'live'
-                      ? 'bg-wicket-500/12 text-wicket-400'
-                      : m.status === 'completed'
-                        ? 'bg-amber-glow/12 text-amber-glow'
-                        : 'bg-pitch-500/12 text-pitch-400'
-                      }`}
-                  >
-                    {m.status === 'live' ? '● Live' : m.status === 'completed' ? 'Result' : 'Upcoming'}
-                  </span>
-                  <span className="font-stat whitespace-nowrap text-xs font-semibold text-ink">
-                    {m.status === 'upcoming' ? (
-                      <>
-                        {bat.code} <span className="font-normal text-[#61746a]">vs</span> {bowl.code}
-                      </>
-                    ) : (
-                      <>
-                        {bat.code} {m.runs}/{m.wickets}
-                        <span className="mx-1.5 text-[#9ca3a3]">·</span>
-                        {bowl.code} {inn2 ? `${inn2.runs}/${inn2.wickets}` : '—'}
-                      </>
-                    )}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        )}
-      </section>
-
       {/* Featured Match Cinematic Stadium Hero */}
       {view && (
         <ScoreboardHero
@@ -576,16 +693,16 @@ export default function HomePage({ onPushAlert }) {
           <div className="flex items-center gap-2">
             <div className="no-scrollbar hidden items-center gap-1.5 overflow-x-auto sm:flex">
               {[
-                { id: 'all', label: 'All' },
-                { id: 'india_intl', label: `India Intl (${counts?.india_intl?.all ?? 0})` },
-                { id: 'international', label: `International (${counts?.international?.all ?? 0})` },
-                { id: 'india_state', label: `India State (${counts?.india_state?.all ?? 0})` },
+                { id: 'all', label: `All (${realMatches.length})` },
+                { id: 'india_intl', label: `India Intl (${realMatches.filter((m) => m.category === 'india_intl').length})` },
+                { id: 'international', label: `International (${realMatches.filter((m) => m.category === 'international').length})` },
+                { id: 'india_state', label: `India State (${realMatches.filter((m) => m.category === 'india_state').length})` },
               ].map((opt) => (
                 <button
                   key={opt.id}
                   type="button"
                   onClick={() => setTickerCategory(opt.id)}
-                  className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${tickerCategory === opt.id
+                  className={`shrink-0 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${tickerCategory === opt.id
                     ? 'border-live-500 bg-live-500 text-white'
                     : 'border-navy-750 bg-navy-900 text-[#3f5248] hover:border-navy-600 dark:text-[#a8b9ae]'
                     }`}
@@ -598,7 +715,7 @@ export default function HomePage({ onPushAlert }) {
               type="button"
               onClick={() => scrollRow(carouselRef, -1)}
               aria-label="Scroll matches left"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-navy-750 bg-navy-900 text-ink transition-colors hover:border-live-500"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-navy-750 bg-navy-900 text-ink transition-colors hover:border-live-500 sm:h-9 sm:w-9"
             >
               <ChevronLeft className="h-4 w-4" />
             </button>
@@ -606,16 +723,38 @@ export default function HomePage({ onPushAlert }) {
               type="button"
               onClick={() => scrollRow(carouselRef, 1)}
               aria-label="Scroll matches right"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-navy-750 bg-navy-900 text-ink transition-colors hover:border-live-500"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-navy-750 bg-navy-900 text-ink transition-colors hover:border-live-500 sm:h-9 sm:w-9"
             >
               <ChevronRight className="h-4 w-4" />
             </button>
           </div>
         </div>
 
+        {/* Mobile Category Filter Chips */}
+        <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5 sm:hidden">
+          {[
+            { id: 'all', label: `All (${realMatches.length})` },
+            { id: 'india_intl', label: `India Intl (${realMatches.filter((m) => m.category === 'india_intl').length})` },
+            { id: 'international', label: `International (${realMatches.filter((m) => m.category === 'international').length})` },
+            { id: 'india_state', label: `India State (${realMatches.filter((m) => m.category === 'india_state').length})` },
+          ].map((opt) => (
+            <button
+              key={`mob-${opt.id}`}
+              type="button"
+              onClick={() => setTickerCategory(opt.id)}
+              className={`shrink-0 rounded-xl border px-3 py-1.5 text-[11px] font-semibold transition-colors ${tickerCategory === opt.id
+                ? 'border-live-500 bg-live-500 text-white'
+                : 'border-navy-750 bg-navy-900 text-[#3f5248] dark:text-[#a8b9ae]'
+                }`}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+
         <div
           ref={carouselRef}
-          className="no-scrollbar flex items-stretch gap-3 overflow-x-auto pb-1"
+          className="no-scrollbar flex items-stretch gap-2.5 overflow-x-auto pb-1 sm:gap-3"
         >
           {visibleTickerMatches.map((m, idx) => {
             const isSelected = activeMatch?.matchId === m.matchId;
@@ -628,7 +767,7 @@ export default function HomePage({ onPushAlert }) {
                 type="button"
                 style={{ animationDelay: `${Math.min(idx, 8) * 55}ms` }}
                 onClick={() => handleSelectMatch(m.matchId)}
-                className={`kb-stagger-item kb-card-hover kb-btn-press min-w-[260px] max-w-[290px] shrink-0 rounded-2xl border p-4 text-left shadow-sm ${isSelected
+                className={`kb-stagger-item kb-card-hover kb-btn-press min-w-[235px] max-w-[82vw] shrink-0 rounded-2xl border p-3.5 text-left shadow-sm sm:min-w-[260px] sm:max-w-[290px] sm:p-4 ${isSelected
                   ? 'border-live-500 bg-navy-850 ring-1 ring-live-500/30'
                   : 'border-navy-750 bg-navy-900 hover:border-navy-600'
                   }`}
@@ -638,14 +777,16 @@ export default function HomePage({ onPushAlert }) {
                     {m.format} · {m.tournament}
                   </span>
                   <span
-                    className={`shrink-0 rounded-full px-2 py-0.5 font-bold uppercase ${m.status === 'live'
-                      ? 'bg-wicket-500/12 text-wicket-400'
-                      : m.status === 'completed'
-                        ? 'bg-amber-glow/12 text-amber-glow'
-                        : 'bg-pitch-500/12 text-pitch-400'
+                    className={`shrink-0 rounded-full px-2 py-0.5 font-bold uppercase ${m.isDemo
+                      ? 'bg-amber-glow/15 text-amber-glow'
+                      : m.status === 'live'
+                        ? 'bg-wicket-500/12 text-wicket-400'
+                        : m.status === 'completed'
+                          ? 'bg-amber-glow/12 text-amber-glow'
+                          : 'bg-pitch-500/12 text-pitch-400'
                       }`}
                   >
-                    {m.status === 'live' ? 'Live' : m.status === 'completed' ? 'Result' : 'Next'}
+                    {m.isDemo ? 'Demo' : m.status === 'live' ? 'Live' : m.status === 'completed' ? 'Result' : 'Next'}
                   </span>
                 </div>
 
@@ -716,11 +857,11 @@ export default function HomePage({ onPushAlert }) {
         <div id="match-center-tabs" className="grid gap-6 lg:grid-cols-12 lg:items-stretch lg:gap-0">
           {/* Left Primary Column */}
           <div className="flex min-w-0 flex-col gap-5 lg:col-span-8 lg:pr-6">
-            {/* Clean broadcast underline tabs */}
+            {/* Clean broadcast pill tabs */}
             <div
               role="tablist"
               aria-label="Match centre sections"
-              className="no-scrollbar flex items-center gap-5 overflow-x-auto border-b border-navy-750"
+              className="no-scrollbar flex items-center gap-1.5 overflow-x-auto rounded-2xl border border-navy-750 bg-navy-900 p-1.5 shadow-sm"
             >
               {TABS.map((tab) => {
                 const isActive = activeTab === tab.id;
@@ -731,10 +872,10 @@ export default function HomePage({ onPushAlert }) {
                     aria-selected={isActive}
                     type="button"
                     onClick={() => setActiveTab(tab.id)}
-                    className={`shrink-0 border-b-2 pb-2.5 pt-1 text-xs font-semibold uppercase tracking-[0.08em] transition-colors ${tab.mobileOnly ? 'lg:hidden' : ''
+                    className={`shrink-0 rounded-xl px-4 py-2 text-xs font-bold uppercase tracking-[0.06em] transition-all ${tab.mobileOnly ? 'lg:hidden' : ''
                       } ${isActive
-                        ? 'border-live-500 text-[#edece6]'
-                        : 'border-transparent text-[#6b7475] hover:text-[#edece6]'
+                        ? 'kb-keep-white bg-live-500 text-white shadow-sm'
+                        : 'text-[#3f5248] hover:bg-navy-850 hover:text-ink dark:text-[#9cb2a4] dark:hover:text-white'
                       }`}
                   >
                     {tab.label}
@@ -744,7 +885,7 @@ export default function HomePage({ onPushAlert }) {
             </div>
 
             {/* Active Tab Panel (smooth animated transition on every tab switch) */}
-            <div key={activeTab} role="tabpanel" className="kb-tab-in lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
+            <div key={activeTab} role="tabpanel" className="kb-tab-in min-w-0 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
               {activeTab === 'live' && (
                 <div className="space-y-5 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
                   <LiveTabView
@@ -823,20 +964,28 @@ export default function HomePage({ onPushAlert }) {
             </div>
           </div>
 
-          {/* Right Ruled Sidebar Rail (Desktop) — equal height, unified press-box rail */}
-          <aside className="hidden min-h-0 flex-col gap-6 lg:col-span-4 lg:flex lg:border-l lg:border-navy-750 lg:pl-6">
-            <PredictionCard
-              matchId={activeMatchId}
-              liveMatch={activeMatch}
-              summary={predSummary}
-              myPredictions={myPredictions}
-              totalPoints={totalPoints}
-              lastBallResult={lastBallResult}
-              onSubmitted={handlePredictionSubmitted}
-            />
-            <LeaderboardPanel entries={leaderboard.slice(0, 5)} isLive={activeMatch?.status === 'live'} />
-            <FanChatPanel matchId={activeMatchId} initialMessages={[]} />
-            <AskMatchPanel matchId={activeMatchId} liveMatch={activeMatch} />
+          {/* Right Elevated Card Rail (Desktop) */}
+          <aside className="hidden min-h-0 flex-col gap-4 lg:col-span-4 lg:flex">
+            <div className="rounded-2xl border border-navy-750 bg-navy-900 p-4 shadow-sm">
+              <PredictionCard
+                matchId={activeMatchId}
+                liveMatch={activeMatch}
+                summary={predSummary}
+                myPredictions={myPredictions}
+                totalPoints={totalPoints}
+                lastBallResult={lastBallResult}
+                onSubmitted={handlePredictionSubmitted}
+              />
+            </div>
+            <div className="rounded-2xl border border-navy-750 bg-navy-900 p-4 shadow-sm">
+              <LeaderboardPanel entries={leaderboard.slice(0, 5)} isLive={activeMatch?.status === 'live'} />
+            </div>
+            <div className="flex flex-col rounded-2xl border border-navy-750 bg-navy-900 p-4 shadow-sm lg:min-h-0 lg:flex-1">
+              <FanChatPanel matchId={activeMatchId} initialMessages={[]} />
+            </div>
+            <div className="rounded-2xl border border-navy-750 bg-navy-900 p-4 shadow-sm">
+              <AskMatchPanel matchId={activeMatchId} liveMatch={activeMatch} />
+            </div>
           </aside>
         </div>
       )}

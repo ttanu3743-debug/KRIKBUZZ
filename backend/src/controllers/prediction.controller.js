@@ -38,9 +38,12 @@ export const createPrediction = async (req, res, next) => {
     }
 
     const match = await Match.findOne({ matchId });
-    if (!match || match.status !== 'live') {
+    if (!match) {
+      return res.status(404).json({ error: 'Match not found.' });
+    }
+    if (match.status === 'completed') {
       return res.status(400).json({
-        error: 'Predictions are only available for live matches.',
+        error: 'This match has finished — winner picks are closed.',
       });
     }
 
@@ -48,11 +51,25 @@ export const createPrediction = async (req, res, next) => {
     let targetSeq = 0;
 
     if (predictionType === 'match_winner') {
-      const validTeams = new Set(
-        [match.battingTeam?.code, match.bowlingTeam?.code]
-          .filter(Boolean)
-          .map((c) => String(c).toUpperCase())
-      );
+      if (!['live', 'upcoming'].includes(match.status)) {
+        return res.status(400).json({
+          error: 'Winner picks are only open for live or upcoming matches.',
+        });
+      }
+      const batCode = String(match.battingTeam?.code || '').trim().toUpperCase();
+      const bowlCode = String(match.bowlingTeam?.code || '').trim().toUpperCase();
+      const hasPlaceholderTeams =
+        !batCode ||
+        !bowlCode ||
+        batCode === 'TBC' ||
+        bowlCode === 'TBC' ||
+        batCode === bowlCode;
+      if (hasPlaceholderTeams) {
+        return res.status(400).json({
+          error: 'Teams are not confirmed yet for this fixture — choose another match.',
+        });
+      }
+      const validTeams = new Set([batCode, bowlCode]);
       if (!validTeams.has(predictedValue)) {
         return res.status(400).json({
           error: `predictedValue must be one of: ${[...validTeams].join(', ')}.`,
@@ -60,6 +77,11 @@ export const createPrediction = async (req, res, next) => {
       }
       targetSeq = 0;
     } else {
+      if (match.status !== 'live') {
+        return res.status(400).json({
+          error: 'Next-ball predictions are only available for live matches.',
+        });
+      }
       if (!match.isDemo && match.source !== 'demo') {
         return res.status(400).json({
           error: 'Next-ball predictions are only available on the live ball-by-ball demo stream.',

@@ -139,7 +139,7 @@ function FixtureRow({ match, nowMs }) {
         </div>
 
         {/* Right status / countdown / result */}
-        <div className="flex min-w-[96px] flex-col items-end justify-center border-l border-navy-800 pl-4 text-right sm:min-w-[128px]">
+        <div className="flex min-w-[82px] flex-col items-end justify-center border-l border-navy-800 pl-2.5 text-right sm:min-w-[128px] sm:pl-4">
           {isLive && (
             <>
               <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.1em] text-wicket-400">
@@ -189,6 +189,9 @@ function FixtureRow({ match, nowMs }) {
 
 let cachedOverviewMatches = [];
 let cachedOverviewCounts = null;
+let cachedAvailableCountries = [];
+let cachedProviderConfigured = false;
+const cachedScheduleByKey = new Map();
 
 export default function MatchesPage() {
   const { categorySlug } = useParams();
@@ -208,7 +211,10 @@ export default function MatchesPage() {
   const [format, setFormat] = useState('ALL');
   const [country, setCountry] = useState('');
   const [search, setSearch] = useState('');
-  const [matches, setMatches] = useState([]);
+  const [matches, setMatches] = useState(() => {
+    const key = `${category}|${activeTab}|${format}|${country}|${search}`;
+    return cachedScheduleByKey.get(key) || [];
+  });
   const [allOverviewMatches, setAllOverviewMatches] = useState(() => cachedOverviewMatches);
   const [overviewLoading, setOverviewLoading] = useState(() => cachedOverviewMatches.length === 0);
   const [counts, setCounts] = useState(
@@ -220,9 +226,12 @@ export default function MatchesPage() {
         international: { live: 0, upcoming: 0, completed: 0, all: 0 },
       }
   );
-  const [availableCountries, setAvailableCountries] = useState([]);
-  const [providerConfigured, setProviderConfigured] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [availableCountries, setAvailableCountries] = useState(() => cachedAvailableCountries);
+  const [providerConfigured, setProviderConfigured] = useState(() => cachedProviderConfigured);
+  const [loading, setLoading] = useState(() => {
+    const key = `${category}|${activeTab}|${format}|${country}|${search}`;
+    return !cachedScheduleByKey.has(key);
+  });
   const [error, setError] = useState('');
   const [nowMs, setNowMs] = useState(() => Date.now());
 
@@ -233,18 +242,34 @@ export default function MatchesPage() {
 
   useEffect(() => {
     let active = true;
-    fetchMatches({ limit: 100 })
-      .then(({ data }) => {
+    Promise.all([
+      fetchMatches({ status: 'live', limit: 25 }),
+      fetchMatches({ status: 'upcoming', limit: 60 }),
+      fetchMatches({ status: 'completed', limit: 25 }),
+    ])
+      .then(([liveResp, upResp, doneResp]) => {
         if (!active) return;
-        const list = Array.isArray(data?.matches) ? data.matches : [];
+        const merged = new Map();
+        for (const r of [liveResp, upResp, doneResp]) {
+          for (const m of r?.data?.matches || []) {
+            if (m?.matchId) merged.set(m.matchId, m);
+          }
+        }
+        const list = [...merged.values()].sort((a, b) => {
+          if (a.status === 'upcoming' && b.status === 'upcoming') {
+            return new Date(a.startTime || 0).getTime() - new Date(b.startTime || 0).getTime();
+          }
+          return 0;
+        });
         setAllOverviewMatches(list);
         cachedOverviewMatches = list;
-        if (data?.counts) {
-          setCounts(data.counts);
-          cachedOverviewCounts = data.counts;
+        const nextCounts = upResp?.data?.counts || liveResp?.data?.counts || doneResp?.data?.counts;
+        if (nextCounts) {
+          setCounts(nextCounts);
+          cachedOverviewCounts = nextCounts;
         }
       })
-      .catch(() => {})
+      .catch(() => { })
       .finally(() => {
         if (active) setOverviewLoading(false);
       });
@@ -255,8 +280,29 @@ export default function MatchesPage() {
 
   useEffect(() => {
     let active = true;
-    const load = async () => {
+    const key = `${category}|${activeTab}|${format}|${country}|${search}`;
+    const cachedList = cachedScheduleByKey.get(key);
+    if (cachedList) {
+      setMatches(cachedList);
+      setLoading(false);
+    } else if (!search && !country && cachedOverviewMatches.length > 0) {
+      // Instant client-side preview while fresh server list arrives in the background
+      const instant = cachedOverviewMatches.filter((m) => {
+        if (m.category !== category || m.status !== activeTab) return false;
+        if (format !== 'ALL' && m.format !== format) return false;
+        return true;
+      });
+      if (instant.length > 0) {
+        setMatches(instant);
+        setLoading(false);
+      } else {
+        setLoading(true);
+      }
+    } else {
       setLoading(true);
+    }
+
+    const load = async () => {
       setError('');
       try {
         const params = {
@@ -270,12 +316,20 @@ export default function MatchesPage() {
 
         const { data } = await fetchMatches(params);
         if (!active) return;
-        setMatches(Array.isArray(data?.matches) ? data.matches : []);
-        if (data?.counts) setCounts(data.counts);
+        const nextList = Array.isArray(data?.matches) ? data.matches : [];
+        cachedScheduleByKey.set(key, nextList);
+        setMatches(nextList);
+        if (data?.counts) {
+          setCounts(data.counts);
+          cachedOverviewCounts = data.counts;
+        }
         if (Array.isArray(data?.availableCountries)) {
           setAvailableCountries(data.availableCountries);
+          cachedAvailableCountries = data.availableCountries;
         }
-        setProviderConfigured(Boolean(data?.providerConfigured));
+        const configured = Boolean(data?.providerConfigured);
+        setProviderConfigured(configured);
+        cachedProviderConfigured = configured;
       } catch (err) {
         if (!active) return;
         setError(err.message || 'Unable to load matches.');
@@ -394,11 +448,10 @@ export default function MatchesPage() {
                   aria-selected={isActive}
                   type="button"
                   onClick={() => setActiveTab(tab.id)}
-                  className={`inline-flex items-baseline gap-1.5 border-b-2 pb-1.5 text-xs font-semibold uppercase tracking-[0.08em] transition-colors ${
-                    isActive
-                      ? 'border-live-500 text-[#edece6]'
-                      : 'border-transparent text-[#6b7475] hover:text-[#edece6]'
-                  }`}
+                  className={`inline-flex items-baseline gap-1.5 border-b-2 pb-1.5 text-xs font-semibold uppercase tracking-[0.08em] transition-colors ${isActive
+                    ? 'border-live-500 text-[#edece6]'
+                    : 'border-transparent text-[#6b7475] hover:text-[#edece6]'
+                    }`}
                 >
                   <span>{tab.label}</span>
                   <span className="font-stat text-[10px] text-[#8b9494]">{n}</span>
@@ -408,12 +461,9 @@ export default function MatchesPage() {
           </div>
         </div>
 
-        {/* Editorial Headline Match Spotlight (Live first, else next India Intl fixture) */}
+        {/* Headline Match Spotlight (Live first, else soonest upcoming match) */}
         {!isDedicatedCategoryPage && (() => {
-          const spotlight =
-            overview.live[0] ||
-            overview.upcoming.find((m) => m.category === 'india_intl') ||
-            overview.upcoming[0];
+          const spotlight = overview.live[0] || overview.upcoming[0];
           if (!spotlight) return null;
           const isSpotLive = spotlight.status === 'live';
           const spotHref = isSpotLive
@@ -471,159 +521,157 @@ export default function MatchesPage() {
 
         {/* Live / Upcoming / Past Matches & Winners Overview Strip (hidden on dedicated category page) */}
         {!isDedicatedCategoryPage && (
-        <div className="grid grid-cols-1 gap-px bg-navy-750 p-px md:grid-cols-3">
-          {/* Live Overview */}
-          <div className="bg-navy-900 p-3.5">
-            <div className="mb-2 flex items-center justify-between border-b border-navy-800 pb-1.5">
-              <span className="inline-flex items-center gap-1.5 font-display text-sm font-bold uppercase tracking-wide text-[#edece6]">
-                <span className="live-dot h-1.5 w-1.5 rounded-full bg-wicket-500" />
-                Live Now
-              </span>
-              <span className="font-stat text-xs font-semibold text-wicket-400">
-                {overview.live.length}
-              </span>
+          <div className="grid grid-cols-1 gap-px bg-navy-750 p-px md:grid-cols-3">
+            {/* Live Overview */}
+            <div className="bg-navy-900 p-3.5">
+              <div className="mb-2 flex items-center justify-between border-b border-navy-800 pb-1.5">
+                <span className="inline-flex items-center gap-1.5 font-display text-sm font-bold uppercase tracking-wide text-[#edece6]">
+                  <span className="live-dot h-1.5 w-1.5 rounded-full bg-wicket-500" />
+                  Live Now
+                </span>
+                <span className="font-stat text-xs font-semibold text-wicket-400">
+                  {overview.live.length}
+                </span>
+              </div>
+              {overviewLoading && overview.live.length === 0 ? (
+                <div className="space-y-2 py-0.5">
+                  <div className="h-3.5 w-3/4 animate-pulse rounded bg-navy-800" />
+                  <div className="h-3.5 w-2/3 animate-pulse rounded bg-navy-800" />
+                </div>
+              ) : overview.live.length === 0 ? (
+                <p className="text-[11px] text-[#6b7475]">No live matches right now.</p>
+              ) : (
+                <div className="space-y-1.5">
+                  {overview.live.slice(0, 4).map((m) => (
+                    <Link
+                      key={m.matchId}
+                      to={`/?match=${encodeURIComponent(m.matchId)}`}
+                      className="flex items-center justify-between gap-2 text-[11px] transition-colors hover:text-live-400"
+                    >
+                      <span className="truncate font-medium text-[#edece6]">
+                        {displayTeamName(m.battingTeam)} vs {displayTeamName(m.bowlingTeam)}
+                      </span>
+                      <span className="font-stat shrink-0 text-[#9ca3a3]">
+                        {m.runs}/{m.wickets} ({m.overs})
+                      </span>
+                    </Link>
+                  ))}
+                </div>
+              )}
             </div>
-            {overviewLoading && overview.live.length === 0 ? (
-              <div className="space-y-2 py-0.5">
-                <div className="h-3.5 w-3/4 animate-pulse rounded bg-navy-800" />
-                <div className="h-3.5 w-2/3 animate-pulse rounded bg-navy-800" />
-              </div>
-            ) : overview.live.length === 0 ? (
-              <p className="text-[11px] text-[#6b7475]">No live matches right now.</p>
-            ) : (
-              <div className="space-y-1.5">
-                {overview.live.slice(0, 4).map((m) => (
-                  <Link
-                    key={m.matchId}
-                    to={`/?match=${encodeURIComponent(m.matchId)}`}
-                    className="flex items-center justify-between gap-2 text-[11px] transition-colors hover:text-live-400"
-                  >
-                    <span className="truncate font-medium text-[#edece6]">
-                      {displayTeamName(m.battingTeam)} vs {displayTeamName(m.bowlingTeam)}
-                    </span>
-                    <span className="font-stat shrink-0 text-[#9ca3a3]">
-                      {m.runs}/{m.wickets} ({m.overs})
-                    </span>
-                  </Link>
-                ))}
-              </div>
-            )}
-          </div>
 
-          {/* Upcoming Overview */}
-          <div className="bg-navy-900 p-3.5">
-            <div className="mb-2 flex items-center justify-between border-b border-navy-800 pb-1.5">
-              <span className="font-display text-sm font-bold uppercase tracking-wide text-[#edece6]">
-                Upcoming
-              </span>
-              <span className="font-stat text-xs font-semibold text-pitch-400">
-                {overview.upcoming.length}
-              </span>
-            </div>
-            {overview.upcoming.length === 0 ? (
-              <p className="text-[11px] text-[#6b7475]">No upcoming fixtures yet.</p>
-            ) : (
-              <div className="space-y-1.5">
-                {overview.upcoming.slice(0, 4).map((m) => (
-                  <Link
-                    key={m.matchId}
-                    to={`/matches/${m.matchId}`}
-                    className="flex items-center justify-between gap-2 text-[11px] transition-colors hover:text-live-400"
-                  >
-                    <span className="truncate font-medium text-[#edece6]">
-                      {displayTeamName(m.battingTeam)} vs {displayTeamName(m.bowlingTeam)}
-                    </span>
-                    <span className="font-stat shrink-0 text-amber-glow">
-                      {formatCountdown(m.startTime, nowMs)}
-                    </span>
-                  </Link>
-                ))}
+            {/* Upcoming Overview */}
+            <div className="bg-navy-900 p-3.5">
+              <div className="mb-2 flex items-center justify-between border-b border-navy-800 pb-1.5">
+                <span className="font-display text-sm font-bold uppercase tracking-wide text-[#edece6]">
+                  Upcoming
+                </span>
+                <span className="font-stat text-xs font-semibold text-pitch-400">
+                  {overview.upcoming.length}
+                </span>
               </div>
-            )}
-          </div>
+              {overview.upcoming.length === 0 ? (
+                <p className="text-[11px] text-[#6b7475]">No upcoming fixtures yet.</p>
+              ) : (
+                <div className="space-y-1.5">
+                  {overview.upcoming.slice(0, 4).map((m) => (
+                    <Link
+                      key={m.matchId}
+                      to={`/matches/${m.matchId}`}
+                      className="flex items-center justify-between gap-2 text-[11px] transition-colors hover:text-live-400"
+                    >
+                      <span className="truncate font-medium text-[#edece6]">
+                        {displayTeamName(m.battingTeam)} vs {displayTeamName(m.bowlingTeam)}
+                      </span>
+                      <span className="font-stat shrink-0 text-amber-glow">
+                        {formatCountdown(m.startTime, nowMs)}
+                      </span>
+                    </Link>
+                  ))}
+                </div>
+              )}
+            </div>
 
-          {/* Past Matches & Winners Overview */}
-          <div className="bg-navy-900 p-3.5">
-            <div className="mb-2 flex items-center justify-between border-b border-navy-800 pb-1.5">
-              <span className="font-display text-sm font-bold uppercase tracking-wide text-[#edece6]">
-                Recent Winners
-              </span>
-              <span className="font-stat text-xs font-semibold text-amber-glow">
-                {overview.completed.length}
-              </span>
-            </div>
-            {overview.completed.length === 0 ? (
-              <p className="text-[11px] text-[#6b7475]">No finished results yet.</p>
-            ) : (
-              <div className="space-y-1.5">
-                {overview.completed.slice(0, 4).map((m) => (
-                  <Link
-                    key={m.matchId}
-                    to={`/matches/${m.matchId}`}
-                    className="flex items-center justify-between gap-2 text-[11px] transition-colors hover:text-live-400"
-                  >
-                    <span className="truncate text-[#9ca3a3]">
-                      {displayTeamName(m.battingTeam)} vs {displayTeamName(m.bowlingTeam)}
-                    </span>
-                    <span className="shrink-0 font-semibold text-amber-glow">
-                      {m.winnerTeam ? `${m.winnerTeam} won` : 'No result'}
-                    </span>
-                  </Link>
-                ))}
+            {/* Past Matches & Winners Overview */}
+            <div className="bg-navy-900 p-3.5">
+              <div className="mb-2 flex items-center justify-between border-b border-navy-800 pb-1.5">
+                <span className="font-display text-sm font-bold uppercase tracking-wide text-[#edece6]">
+                  Recent Winners
+                </span>
+                <span className="font-stat text-xs font-semibold text-amber-glow">
+                  {overview.completed.length}
+                </span>
               </div>
-            )}
+              {overview.completed.length === 0 ? (
+                <p className="text-[11px] text-[#6b7475]">No finished results yet.</p>
+              ) : (
+                <div className="space-y-1.5">
+                  {overview.completed.slice(0, 4).map((m) => (
+                    <Link
+                      key={m.matchId}
+                      to={`/matches/${m.matchId}`}
+                      className="flex items-center justify-between gap-2 text-[11px] transition-colors hover:text-live-400"
+                    >
+                      <span className="truncate text-[#9ca3a3]">
+                        {displayTeamName(m.battingTeam)} vs {displayTeamName(m.bowlingTeam)}
+                      </span>
+                      <span className="shrink-0 font-semibold text-amber-glow">
+                        {m.winnerTeam ? `${m.winnerTeam} won` : 'No result'}
+                      </span>
+                    </Link>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
-        </div>
         )}
 
         {/* 3 Separate Real Match Category Options (navigates to dedicated page) */}
         {!isDedicatedCategoryPage && (
-        <div
-          role="tablist"
-          aria-label="Match categories"
-          className="grid grid-cols-1 gap-px bg-navy-750 p-px sm:grid-cols-3"
-        >
-          {CATEGORY_TABS.map((cat) => {
-            const isSelected = category === cat.id;
-            const catCount = counts[cat.id] || { live: 0, upcoming: 0, completed: 0, all: 0 };
-            return (
-              <button
-                key={cat.id}
-                role="tab"
-                aria-selected={isSelected}
-                type="button"
-                onClick={() => handleCategoryChange(cat.id)}
-                className={`flex items-center justify-between gap-3 px-4 py-3 text-left transition-colors ${
-                  isSelected
+          <div
+            role="tablist"
+            aria-label="Match categories"
+            className="grid grid-cols-1 gap-px bg-navy-750 p-px sm:grid-cols-3"
+          >
+            {CATEGORY_TABS.map((cat) => {
+              const isSelected = category === cat.id;
+              const catCount = counts[cat.id] || { live: 0, upcoming: 0, completed: 0, all: 0 };
+              return (
+                <button
+                  key={cat.id}
+                  role="tab"
+                  aria-selected={isSelected}
+                  type="button"
+                  onClick={() => handleCategoryChange(cat.id)}
+                  className={`flex items-center justify-between gap-3 px-4 py-3 text-left transition-colors ${isSelected
                     ? 'bg-navy-850 text-[#f4f3ee] ring-1 ring-inset ring-live-500/70'
                     : 'bg-navy-900 text-[#9ca3a3] hover:bg-navy-850/60 hover:text-[#edece6]'
-                }`}
-              >
-                <div className="min-w-0">
-                  <span className="block truncate font-display text-base font-bold uppercase tracking-wide">
-                    {cat.label}
-                  </span>
-                  <span className="font-stat mt-0.5 block text-[10px] uppercase tracking-wider text-[#6b7475]">
-                    {catCount.live} live &middot; {catCount.upcoming} upcoming &middot;{' '}
-                    {catCount.completed} results
-                  </span>
-                </div>
-                <span
-                  className={`font-score shrink-0 text-2xl font-extrabold ${
-                    isSelected ? 'text-live-400' : 'text-[#6b7475]'
-                  }`}
+                    }`}
                 >
-                  {catCount.all}
-                </span>
-              </button>
-            );
-          })}
-        </div>
+                  <div className="min-w-0">
+                    <span className="block truncate font-display text-base font-bold uppercase tracking-wide">
+                      {cat.label}
+                    </span>
+                    <span className="font-stat mt-0.5 block text-[10px] uppercase tracking-wider text-[#6b7475]">
+                      {catCount.live} live &middot; {catCount.upcoming} upcoming &middot;{' '}
+                      {catCount.completed} results
+                    </span>
+                  </div>
+                  <span
+                    className={`font-score shrink-0 text-2xl font-extrabold ${isSelected ? 'text-live-400' : 'text-[#6b7475]'
+                      }`}
+                  >
+                    {catCount.all}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
         )}
 
         {/* Clean Single-Row Search & Format Filter */}
-        <div className="flex flex-wrap items-center gap-2.5">
-          <div className="relative min-w-[200px] flex-1">
+        <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center">
+          <div className="relative w-full sm:min-w-[220px] sm:flex-1">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#6b7475]" />
             <input
               type="text"
@@ -634,50 +682,51 @@ export default function MatchesPage() {
             />
           </div>
 
-          <select
-            aria-label="Filter by team"
-            value={country}
-            onChange={(e) => setCountry(e.target.value)}
-            className="border border-navy-750 bg-navy-900 px-3 py-2 text-xs text-[#edece6] outline-none focus:border-live-500"
-          >
-            <option value="">All teams</option>
-            {availableCountries.map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
-          </select>
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              aria-label="Filter by team"
+              value={country}
+              onChange={(e) => setCountry(e.target.value)}
+              className="w-full min-w-0 border border-navy-750 bg-navy-900 px-3 py-2 text-xs text-[#edece6] outline-none focus:border-live-500 sm:w-auto sm:max-w-[200px]"
+            >
+              <option value="">All teams</option>
+              {availableCountries.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
 
-          <div className="flex items-center border border-navy-750 bg-navy-900">
-            {FORMATS.map((fmt) => (
-              <button
-                key={fmt}
-                type="button"
-                onClick={() => setFormat(fmt)}
-                className={`px-2.5 py-2 font-stat text-[10px] font-semibold uppercase tracking-wider transition-colors ${
-                  format === fmt
+            <div className="no-scrollbar flex max-w-full items-center overflow-x-auto border border-navy-750 bg-navy-900">
+              {FORMATS.map((fmt) => (
+                <button
+                  key={fmt}
+                  type="button"
+                  onClick={() => setFormat(fmt)}
+                  className={`shrink-0 px-2.5 py-2 font-stat text-[10px] font-semibold uppercase tracking-wider transition-colors ${format === fmt
                     ? 'bg-live-500 text-[#f4f3ee]'
                     : 'text-[#8b9494] hover:text-[#edece6]'
-                }`}
-              >
-                {fmt}
-              </button>
-            ))}
-          </div>
+                    }`}
+                >
+                  {fmt}
+                </button>
+              ))}
+            </div>
 
-          {(country || search || format !== 'ALL') && (
-            <button
-              type="button"
-              onClick={() => {
-                setCountry('');
-                setSearch('');
-                setFormat('ALL');
-              }}
-              className="text-xs font-medium text-[#8b9494] underline underline-offset-4 hover:text-[#edece6]"
-            >
-              Reset
-            </button>
-          )}
+            {(country || search || format !== 'ALL') && (
+              <button
+                type="button"
+                onClick={() => {
+                  setCountry('');
+                  setSearch('');
+                  setFormat('ALL');
+                }}
+                className="text-xs font-medium text-[#8b9494] underline underline-offset-4 hover:text-[#edece6]"
+              >
+                Reset
+              </button>
+            )}
+          </div>
         </div>
       </div>
 

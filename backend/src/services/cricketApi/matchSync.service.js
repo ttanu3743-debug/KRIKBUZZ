@@ -92,12 +92,14 @@ const upsertNormalizedMatches = async (matches) => {
   let count = 0;
   for (const m of matches) {
     const existing = await Match.findOne({ matchId: m.matchId }).select(
-      'runs wickets overs statusText recentUpdates'
+      'status runs wickets overs statusText recentUpdates'
     );
     const nextScore = `${m.runs}/${m.wickets}`;
     const prevScore = existing ? `${existing.runs}/${existing.wickets}` : '';
+    const wentLive = (!existing || existing.status !== 'live') && m.status === 'live';
     const changed =
       !existing ||
+      existing.status !== m.status ||
       prevScore !== nextScore ||
       existing.overs !== m.overs ||
       existing.statusText !== m.statusText;
@@ -124,7 +126,7 @@ const upsertNormalizedMatches = async (matches) => {
       { upsert: true, returnDocument: 'after' }
     );
     if (updated && updated.status === 'live') {
-      broadcastRealMatchUpdate(serializeMatch(updated));
+      broadcastRealMatchUpdate(serializeMatch(updated), { wentLive });
     }
     count += 1;
   }

@@ -26,10 +26,41 @@ const cachedLeaderboardByMatch = new Map();
 const cachedCommentaryByMatch = new Map();
 const cachedMyPredsByKey = new Map();
 
+const isNamedMatch = (m) => {
+  const a = String(m?.battingTeam?.name || m?.battingTeam?.code || '').trim().toLowerCase();
+  const b = String(m?.bowlingTeam?.name || m?.bowlingTeam?.code || '').trim().toLowerCase();
+  if (!a || !b) return false;
+  if (a === 'tbc' || b === 'tbc' || a === 'team a' || b === 'team b') return false;
+  return a !== b;
+};
+
+const sortSectionMatches = (list) => {
+  const now = Date.now();
+  const catRank = (c) => (c === 'india_intl' ? 0 : c === 'international' ? 1 : 2);
+  return [...list]
+    .filter(isNamedMatch)
+    .sort((a, b) => {
+      if (a.status === 'live' && b.status !== 'live') return -1;
+      if (b.status === 'live' && a.status !== 'live') return 1;
+      if (a.status === 'upcoming' && b.status !== 'upcoming') return -1;
+      if (b.status === 'upcoming' && a.status !== 'upcoming') return 1;
+      if (a.status === 'upcoming' && b.status === 'upcoming') {
+        const ta = a.startTime ? new Date(a.startTime).getTime() : Infinity;
+        const tb = b.startTime ? new Date(b.startTime).getTime() : Infinity;
+        const aFuture = ta >= now - 15 * 60_000;
+        const bFuture = tb >= now - 15 * 60_000;
+        if (aFuture !== bFuture) return aFuture ? -1 : 1;
+        if (aFuture && bFuture && ta !== tb) return ta - tb;
+        return catRank(a.category) - catRank(b.category);
+      }
+      return 0;
+    });
+};
+
 function useActiveRealMatch() {
   const [searchParams, setSearchParams] = useSearchParams();
   const urlMatchId = searchParams.get('match') || '';
-  const [matches, setMatches] = useState(() => cachedSectionMatches);
+  const [matches, setMatches] = useState(() => sortSectionMatches(cachedSectionMatches));
   const [loading, setLoading] = useState(() => cachedSectionMatches.length === 0);
   const [selectedId, setSelectedId] = useState(
     () => urlMatchId || cachedSectionSelectedId
@@ -40,12 +71,19 @@ function useActiveRealMatch() {
     const load = async () => {
       if (cachedSectionMatches.length === 0) setLoading(true);
       try {
-        // Single fast request instead of 3 parallel round-trips
-        const { data } = await fetchMatches({ limit: 40 });
+        // Same live + upcoming query & sort as HomePage so Home, Predict, Ranks, Chat & Ask stay in sync
+        const [{ data: liveResp }, { data: upcomingResp }] = await Promise.all([
+          fetchMatches({ status: 'live', limit: 25 }),
+          fetchMatches({ status: 'upcoming', limit: 60 }),
+        ]);
         if (!active) return;
-        const list = Array.isArray(data?.matches) ? data.matches : [];
-        const statusRank = (s) => (s === 'live' ? 0 : s === 'upcoming' ? 1 : 2);
-        const sorted = [...list].sort((a, b) => statusRank(a.status) - statusRank(b.status));
+        const liveList = Array.isArray(liveResp?.matches) ? liveResp.matches : [];
+        const upcomingList = Array.isArray(upcomingResp?.matches) ? upcomingResp.matches : [];
+        const merged = new Map();
+        for (const m of [...liveList, ...upcomingList]) {
+          if (m?.matchId) merged.set(m.matchId, m);
+        }
+        const sorted = sortSectionMatches([...merged.values()]);
         cachedSectionMatches = sorted;
         setMatches(sorted);
         setSelectedId((prev) => {
@@ -86,9 +124,9 @@ function useActiveRealMatch() {
 
 function StandalonePageShell({ icon: Icon, kicker, title, subtitle, matches, selectedId, onSelect, children }) {
   return (
-    <div className="mx-auto max-w-3xl space-y-5">
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-navy-750 pb-4">
-        <div>
+    <div className="mx-auto w-full max-w-3xl min-w-0 space-y-5">
+      <div className="flex flex-col gap-3 border-b border-navy-750 pb-4 sm:flex-row sm:items-end sm:justify-between sm:gap-4">
+        <div className="min-w-0">
           <Link
             to="/"
             className="mb-2 inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8b9494] hover:text-[#edece6]"
@@ -96,9 +134,9 @@ function StandalonePageShell({ icon: Icon, kicker, title, subtitle, matches, sel
             <ArrowLeft className="h-3.5 w-3.5" />
             Live Match Centre
           </Link>
-          <div className="flex items-center gap-2.5">
-            {Icon && <Icon className="h-5 w-5 text-live-400" />}
-            <h1 className="font-display text-3xl font-extrabold uppercase tracking-tight text-[#f4f3ee] sm:text-4xl">
+          <div className="flex items-center gap-2">
+            {Icon && <Icon className="h-5 w-5 shrink-0 text-live-400" />}
+            <h1 className="truncate font-display text-2xl font-extrabold uppercase tracking-tight text-[#f4f3ee] sm:text-4xl">
               {title}
             </h1>
           </div>
@@ -117,7 +155,7 @@ function StandalonePageShell({ icon: Icon, kicker, title, subtitle, matches, sel
             aria-label="Choose match"
             value={selectedId}
             onChange={(e) => onSelect(e.target.value)}
-            className="max-w-full border border-navy-750 bg-navy-900 px-3 py-2 text-xs text-[#edece6] outline-none focus:border-live-500 sm:max-w-[280px]"
+            className="w-full min-w-0 rounded-xl border border-navy-750 bg-navy-900 px-3 py-2 text-xs text-ink outline-none focus:border-live-500 sm:w-auto sm:max-w-[280px]"
           >
             {matches.map((m) => (
               <option key={m.matchId} value={m.matchId}>
@@ -208,7 +246,7 @@ export function PredictionsPage() {
     <StandalonePageShell
       icon={Zap}
       title="Predictions"
-      subtitle="Pick the winner on any live real match and earn +25 points."
+      subtitle="Pick the winner on any live or upcoming match and earn +25 points."
       matches={matches}
       selectedId={selectedId}
       onSelect={selectMatch}
@@ -596,9 +634,9 @@ export function ChatPage() {
       onSelect={selectMatch}
     >
       {loading && !activeMatch ? (
-        <div className="h-80 animate-pulse border border-navy-800 bg-navy-900" />
+        <div className="h-80 animate-pulse rounded-2xl border border-navy-800 bg-navy-900" />
       ) : (
-        <div className="flex min-h-[62vh] flex-col border border-navy-750 bg-navy-900 p-5 sm:p-6">
+        <div className="flex min-h-[62vh] flex-col rounded-2xl border border-navy-750 bg-navy-900 p-5 shadow-sm sm:p-6">
           <FanChatPanel matchId={selectedId} initialMessages={[]} />
         </div>
       )}
@@ -619,9 +657,9 @@ export function AskPage() {
       onSelect={selectMatch}
     >
       {loading && !activeMatch ? (
-        <div className="h-64 animate-pulse border border-navy-800 bg-navy-900" />
+        <div className="h-64 animate-pulse rounded-2xl border border-navy-800 bg-navy-900" />
       ) : (
-        <div className="border border-navy-750 bg-navy-900 p-5 sm:p-6">
+        <div className="rounded-2xl border border-navy-750 bg-navy-900 p-5 shadow-sm sm:p-6">
           <AskMatchPanel matchId={selectedId} liveMatch={activeMatch} fullPage />
         </div>
       )}

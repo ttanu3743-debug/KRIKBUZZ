@@ -138,38 +138,43 @@ export function FanChatPanel({ matchId = 'demo', initialMessages = [] }) {
   return (
     <section
       aria-label="Fan chat"
-      className="flex flex-col border-t border-navy-750 pt-5 lg:min-h-0 lg:flex-1"
+      className="flex flex-col lg:min-h-0 lg:flex-1"
     >
-      <div className="mb-2.5 flex items-center justify-between">
+      <div className="mb-2.5 flex items-center justify-between border-b border-navy-800 pb-2">
         <div className="flex items-center gap-2">
-          <h2 className="font-display text-sm font-bold uppercase tracking-[0.1em] text-[#edece6]">
+          <h2 className="font-display text-sm font-bold uppercase tracking-[0.08em] text-ink">
             Fan Thread
           </h2>
           <span
             title={socketConnected ? 'Live' : 'Connecting'}
             className={`h-1.5 w-1.5 rounded-full ${
-              socketConnected ? 'bg-live-500' : 'bg-amber-glow'
+              socketConnected ? 'live-dot bg-live-500' : 'bg-amber-glow'
             }`}
           />
         </div>
-        <span className="font-stat text-[10px] uppercase tracking-wider text-[#6b7475]">
+        <span className="font-stat rounded-full bg-navy-850 px-2 py-0.5 text-[10px] uppercase tracking-wider text-[#61746a] dark:text-[#8ba094]">
           moderated
         </span>
       </div>
 
-      <div className="max-h-60 divide-y divide-navy-800/70 overflow-y-auto border-y border-navy-800 bg-navy-900/60 px-3 lg:max-h-none lg:min-h-[160px] lg:flex-1">
+      <div className="max-h-60 space-y-2 overflow-y-auto rounded-xl border border-navy-800 bg-navy-850/40 p-2.5 lg:max-h-none lg:min-h-[160px] lg:flex-1">
         {messages.length === 0 ? (
-          <p className="py-6 text-center text-[11px] text-[#6b7475]">
+          <p className="py-6 text-center text-[11px] text-[#61746a] dark:text-[#8ba094]">
             Quiet in the press box — start the discussion.
           </p>
         ) : (
           messages.map((msg) => (
-            <div key={msg.id} className="py-2.5">
-              <div className="flex items-baseline justify-between gap-2 text-[11px]">
-                <span className="font-semibold text-pitch-400">{msg.user}</span>
-                <span className="font-stat text-[10px] text-[#6b7475]">{msg.time}</span>
+            <div key={msg.id} className="rounded-xl border border-navy-800/80 bg-navy-900 px-3 py-2 shadow-xs">
+              <div className="flex items-center justify-between gap-2 text-[11px]">
+                <span className="inline-flex min-w-0 items-center gap-1.5 font-semibold text-live-500 dark:text-live-400">
+                  <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-live-500/15 text-[9px] font-bold">
+                    {String(msg.user || 'F').charAt(0).toUpperCase()}
+                  </span>
+                  <span className="truncate">{msg.user}</span>
+                </span>
+                <span className="font-stat shrink-0 text-[10px] text-[#61746a] dark:text-[#8ba094]">{msg.time}</span>
               </div>
-              <p className="mt-0.5 text-xs leading-relaxed text-[#d4dada]">{msg.text}</p>
+              <p className="mt-1 text-xs leading-relaxed text-ink">{msg.text}</p>
             </div>
           ))
         )}
@@ -177,7 +182,7 @@ export function FanChatPanel({ matchId = 'demo', initialMessages = [] }) {
       </div>
 
       {dbOffline && !error && (
-        <p className="mt-2 border-l-2 border-amber-glow bg-navy-900 px-2.5 py-1.5 text-[11px] text-amber-glow">
+        <p className="mt-2 rounded-xl border border-amber-glow/40 bg-amber-glow/10 px-3 py-2 text-[11px] text-amber-glow">
           Chat storage is offline. Check MongoDB connection in backend/.env.
         </p>
       )}
@@ -185,7 +190,7 @@ export function FanChatPanel({ matchId = 'demo', initialMessages = [] }) {
       {error && (
         <div
           role="alert"
-          className="mt-2 border-l-2 border-wicket-500 bg-navy-900 px-2.5 py-1.5 text-[11px] text-wicket-400"
+          className="mt-2 rounded-xl border border-wicket-500/40 bg-wicket-500/10 px-3 py-2 text-[11px] text-wicket-400"
         >
           {error}
           {!isAuthenticated && (
@@ -199,7 +204,7 @@ export function FanChatPanel({ matchId = 'demo', initialMessages = [] }) {
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="mt-2.5 flex items-center gap-0 border border-navy-700 bg-navy-900 focus-within:border-live-500">
+      <form onSubmit={handleSubmit} className="mt-2.5 flex items-center gap-0 overflow-hidden rounded-xl border border-navy-700 bg-navy-950 focus-within:border-live-500">
         <input
           type="text"
           value={draft}
@@ -207,13 +212,13 @@ export function FanChatPanel({ matchId = 'demo', initialMessages = [] }) {
           maxLength={280}
           disabled={sending}
           placeholder={isAuthenticated ? 'Add a comment…' : 'Sign in to comment…'}
-          className="w-full bg-transparent px-3 py-2 text-xs text-[#edece6] placeholder-[#6b7475] outline-none disabled:opacity-60"
+          className="w-full bg-transparent px-3.5 py-2.5 text-xs text-ink placeholder-[#61746a] outline-none disabled:opacity-60 dark:placeholder-[#6b7475]"
         />
         <button
           type="submit"
           disabled={sending || !draft.trim()}
           aria-label="Send message"
-          className="inline-flex h-8 w-9 shrink-0 items-center justify-center border-l border-navy-750 bg-live-500 text-[#f4f3ee] transition-colors hover:bg-live-600 disabled:cursor-not-allowed disabled:bg-navy-850 disabled:text-[#555f61]"
+          className="kb-keep-white inline-flex h-9 w-10 shrink-0 items-center justify-center border-l border-navy-750 bg-live-500 text-white transition-colors hover:bg-live-600 disabled:cursor-not-allowed disabled:bg-navy-850 disabled:text-[#555f61]"
         >
           {sending ? (
             <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -449,24 +454,24 @@ export function AskMatchPanel({
     <section
       aria-label="Ask the Match AI assistant"
       className={`flex flex-col ${
-        fullPage ? 'min-h-[58vh]' : 'border-t border-navy-750 pt-5'
+        fullPage ? 'min-h-[58vh]' : ''
       }`}
     >
       {/* Header */}
       <div className="mb-3 flex items-center justify-between gap-2 border-b border-navy-800 pb-2">
         <div className="flex min-w-0 items-center gap-2">
-          <Sparkles className="h-3.5 w-3.5 shrink-0 text-live-400" />
-          <h2 className="font-display text-sm font-bold uppercase tracking-[0.1em] text-[#edece6]">
+          <Sparkles className="h-3.5 w-3.5 shrink-0 text-live-500 dark:text-live-400" />
+          <h2 className="font-display text-sm font-bold uppercase tracking-[0.08em] text-ink">
             Match AI
           </h2>
           {matchBadgeText && (
-            <span className="font-stat hidden truncate border-l border-navy-750 pl-2 text-[10px] text-[#8b9494] sm:inline">
+            <span className="font-stat hidden truncate border-l border-navy-750 pl-2 text-[10px] text-[#61746a] dark:text-[#8b9494] sm:inline">
               {matchBadgeText}
             </span>
           )}
         </div>
         <div className="flex shrink-0 items-center gap-2">
-          <span className="font-stat text-[10px] uppercase tracking-wider text-[#6b7475]">
+          <span className="font-stat rounded-full bg-live-500/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-live-500 dark:text-live-400">
             live stats
           </span>
           {messages.length > 0 && (
@@ -508,7 +513,7 @@ export function AskMatchPanel({
                   type="button"
                   disabled={asking}
                   onClick={() => askQuestion(item)}
-                  className="border border-navy-750 bg-navy-950/60 px-3 py-2 text-left text-xs text-[#c6cccc] transition-colors hover:border-live-500/70 hover:bg-navy-850 hover:text-[#f4f3ee] disabled:opacity-50"
+                  className="kb-btn-press rounded-xl border border-navy-750 bg-navy-850/60 px-3 py-2 text-left text-xs font-medium text-ink transition-colors hover:border-live-500/70 hover:bg-live-500/8 disabled:opacity-50"
                 >
                   {item}
                 </button>
@@ -520,9 +525,9 @@ export function AskMatchPanel({
             {messages.map((msg) =>
               msg.role === 'user' ? (
                 <div key={msg.id} className="flex justify-end">
-                  <div className="max-w-[88%] border border-navy-700 bg-navy-850 px-3.5 py-2 text-xs text-[#f4f3ee]">
+                  <div className="max-w-[88%] rounded-2xl rounded-br-sm border border-live-500/25 bg-live-500/12 px-3.5 py-2 text-xs text-ink">
                     <p className="leading-relaxed">{msg.text}</p>
-                    <p className="font-stat mt-1 text-right text-[9px] text-[#6b7475]">
+                    <p className="font-stat mt-1 text-right text-[9px] text-[#61746a] dark:text-[#8ba094]">
                       You · {msg.time}
                     </p>
                   </div>
@@ -530,7 +535,7 @@ export function AskMatchPanel({
               ) : (
                 <div
                   key={msg.id}
-                  className="border-l-2 border-live-500 bg-navy-950/70 px-3.5 py-2.5 text-xs"
+                  className="rounded-2xl rounded-bl-sm border border-navy-800 border-l-2 border-l-live-500 bg-navy-850/60 px-3.5 py-2.5 text-xs"
                 >
                   <div className="mb-1 flex items-center justify-between gap-2">
                     <span className="font-stat text-[10px] font-semibold uppercase tracking-wider text-live-400">
@@ -639,8 +644,8 @@ export function AskMatchPanel({
           stopVoice(true);
           askQuestion(question);
         }}
-        className={`flex items-center border bg-navy-950 transition-colors ${
-          listening ? 'border-live-500' : 'border-navy-700 focus-within:border-live-500'
+        className={`flex items-center overflow-hidden rounded-xl border bg-navy-950 transition-colors ${
+          listening ? 'border-live-500 ring-2 ring-live-500/20' : 'border-navy-700 focus-within:border-live-500'
         }`}
       >
         <input
@@ -654,7 +659,7 @@ export function AskMatchPanel({
               ? 'Listening…'
               : 'Ask about score, batters, wickets, or tap the mic…'
           }
-          className="w-full bg-transparent px-3.5 py-2.5 text-xs text-[#edece6] placeholder-[#6b7475] outline-none disabled:opacity-60"
+          className="w-full bg-transparent px-3.5 py-2.5 text-xs text-ink placeholder-[#61746a] outline-none disabled:opacity-60 dark:placeholder-[#6b7475]"
         />
         {question.length > 220 && (
           <span className="font-stat pr-2 text-[10px] text-[#6b7475]">

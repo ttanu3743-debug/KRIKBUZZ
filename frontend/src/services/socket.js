@@ -10,5 +10,7 @@ export function createMatchSocket(matchId = 'demo', since = 0) {
     reconnection: true,
     reconnectionAttempts: Infinity,
     reconnectionDelay: 1000,
+    reconnectionDelayMax: 5000,
+    timeout: 10000,
   });
 }

@@ -262,6 +262,19 @@ export const serializeMatch = (match) => {
     return !latestInnName.includes(batName);
   })();
 
+  const isStaleLive = (() => {
+    if (isDemo || match.status !== 'live') return false;
+    const now = Date.now();
+    const syncedMs = match.rawSyncedAt ? new Date(match.rawSyncedAt).getTime() : 0;
+    const startMs = match.startTime ? new Date(match.startTime).getTime() : 0;
+    if (!syncedMs || now - syncedMs <= 2 * 60 * 60_000) return false;
+    const fmt = String(match.format || '').toUpperCase();
+    if (fmt === 'T20' && startMs && now - startMs > 4 * 60 * 60_000) return true;
+    if (fmt === 'ODI' && startMs && now - startMs > 9 * 60 * 60_000) return true;
+    return Boolean(now - syncedMs > 6 * 60 * 60_000);
+  })();
+  const effectiveStatus = isStaleLive ? 'completed' : match.status;
+
   return {
     id: match.matchId,
     matchId: match.matchId,
@@ -275,8 +288,10 @@ export const serializeMatch = (match) => {
     format: match.format || 'T20',
     series: match.series,
     venue: match.venue,
-    status: match.status,
-    statusText: match.statusText || match.lastResult || '',
+    status: effectiveStatus,
+    statusText: isStaleLive
+      ? 'Match concluded — final scorecard syncing soon'
+      : match.statusText || match.lastResult || '',
     startTime: match.startTime || match.createdAt || null,
     completedAt: match.completedAt || null,
     rawSyncedAt: match.rawSyncedAt || null,

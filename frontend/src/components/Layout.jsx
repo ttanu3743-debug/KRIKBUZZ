@@ -2,6 +2,7 @@ import { Link, NavLink } from 'react-router-dom';
 import {
   Activity,
   Calendar,
+  LogIn,
   LogOut,
   MessageSquare,
   Moon,
@@ -33,7 +34,7 @@ const MOBILE_NAV = [
 
 function KrikbuzzLogoMark() {
   return (
-    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#0f5c36] text-white shadow-sm transition-transform duration-300 group-hover:rotate-[-8deg] group-hover:scale-105">
+    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#0f5c36] text-white shadow-sm transition-transform duration-300 group-hover:rotate-[-8deg] group-hover:scale-105 sm:h-8 sm:w-8">
       <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <path d="M14.5 4.5 19.5 9.5 9.5 19.5 4.5 14.5Z" />
         <path d="M17 7 20.5 3.5" />
@@ -57,11 +58,11 @@ export default function Layout({
     <div className="flex min-h-screen flex-col bg-navy-950 text-ink transition-colors duration-200">
       {/* Clean 3-Zone Krikbuzz Header matching the Figma reference */}
       <header className="kb-header sticky top-0 z-40 border-b border-navy-750 transition-colors duration-200">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-3 sm:px-6">
+        <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-2 px-2.5 sm:h-16 sm:gap-4 sm:px-6">
           {/* Left: Brand Logo */}
-          <Link to="/" className="group flex shrink-0 items-center gap-2.5">
+          <Link to="/" className="group flex shrink-0 items-center gap-2 sm:gap-2.5">
             <KrikbuzzLogoMark />
-            <span className="font-display text-xl font-extrabold tracking-tight text-live-500 dark:text-[#6ee7a8] sm:text-[22px]">
+            <span className="font-display text-lg font-extrabold tracking-tight text-live-500 dark:text-[#6ee7a8] sm:text-[22px]">
               krikbuzz
             </span>
           </Link>
@@ -94,14 +95,14 @@ export default function Layout({
           </nav>
 
           {/* Right: Ask Krikbuzz Pill + Dark/Light Toggle + Alerts + Auth */}
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex min-w-0 shrink-0 items-center gap-1.5 sm:gap-2">
             <Link
               to="/ask"
-              className="kb-ask-pill inline-flex h-9 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-all sm:px-3.5 sm:text-sm"
+              className="kb-ask-pill inline-flex h-8 items-center gap-1 rounded-xl border px-2.5 text-[11px] font-semibold transition-all sm:h-9 sm:gap-1.5 sm:px-3.5 sm:text-sm"
             >
-              <Sparkles className="h-3.5 w-3.5" />
+              <Sparkles className="h-3.5 w-3.5 shrink-0" />
               <span className="hidden sm:inline">Ask Krikbuzz</span>
-              <span className="sm:hidden">Ask AI</span>
+              <span className="sm:hidden">AI</span>
             </Link>
 
             <button
@@ -109,7 +110,7 @@ export default function Layout({
               onClick={toggleTheme}
               title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
               aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-              className="kb-btn-press inline-flex h-9 items-center gap-1.5 rounded-xl border border-navy-750 bg-navy-900 px-2.5 text-xs font-semibold text-[#3f5248] hover:border-live-500 hover:text-live-500 dark:text-[#c7d6cc] dark:hover:text-[#6ee7a8] sm:px-3"
+              className="kb-btn-press inline-flex h-8 items-center gap-1.5 rounded-xl border border-navy-750 bg-navy-900 px-2 text-xs font-semibold text-[#3f5248] hover:border-live-500 hover:text-live-500 dark:text-[#c7d6cc] dark:hover:text-[#6ee7a8] sm:h-9 sm:px-3"
             >
               <span
                 className={`inline-flex transition-transform duration-500 ${
@@ -139,7 +140,7 @@ export default function Layout({
                 type="button"
                 onClick={logout}
                 title={`Signed in as ${user.name} — sign out`}
-                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-navy-750 bg-navy-900 px-3 text-xs font-semibold text-ink transition-colors hover:border-navy-600"
+                className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-navy-750 bg-navy-900 px-2 text-xs font-semibold text-ink transition-colors hover:border-navy-600 sm:h-9 sm:px-3"
               >
                 <LogOut className="h-3.5 w-3.5" />
                 <span className="hidden md:inline">{user.name.split(' ')[0]}</span>
@@ -147,16 +148,19 @@ export default function Layout({
             ) : (
               <Link
                 to="/login"
-                className="hidden h-9 items-center rounded-xl bg-live-500 px-3.5 text-xs font-semibold text-white transition-colors hover:bg-live-600 sm:inline-flex"
+                aria-label="Sign in"
+                title="Sign in"
+                className="kb-keep-white inline-flex h-8 items-center gap-1.5 rounded-xl bg-live-500 px-2 text-xs font-semibold text-white transition-colors hover:bg-live-600 sm:h-9 sm:px-3.5"
               >
-                Sign in
+                <LogIn className="h-3.5 w-3.5 shrink-0" />
+                <span className="hidden sm:inline">Sign in</span>
               </Link>
             )}
           </div>
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-7xl flex-1 px-3 pb-24 pt-4 sm:px-6 sm:pt-6 lg:pb-12">
+      <main className="mx-auto w-full max-w-7xl flex-1 overflow-x-hidden px-3 pb-24 pt-3.5 sm:px-6 sm:pt-6 lg:pb-12">
         {children}
       </main>
 
@@ -188,19 +192,6 @@ export default function Layout({
           })}
         </div>
       </nav>
-
-      {/* Clean Footer */}
-      <footer className="border-t border-navy-750 bg-navy-900 pb-20 lg:pb-0">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-center gap-x-2.5 gap-y-1 px-4 py-4 text-xs text-[#61746a] dark:text-[#768a7e] sm:justify-start sm:px-6">
-          <span className="font-display font-bold text-live-500 dark:text-[#6ee7a8]">
-            krikbuzz
-          </span>
-          <span>&middot;</span>
-          <span>Real-time Cricket Scores, Schedules &amp; Match Centre</span>
-          <span>&middot;</span>
-          <span>&copy; {new Date().getFullYear()}</span>
-        </div>
-      </footer>
     </div>
   );
 }

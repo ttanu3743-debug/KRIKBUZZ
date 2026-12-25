@@ -31,9 +31,23 @@ export default function PredictionCard({
   const matchCycle = liveMatch?.matchCycle || 1;
   const isDemoMatch = Boolean(liveMatch?.isDemo);
   const nextSeq = isDemoMatch && liveMatch ? (liveMatch.lastSeq || 0) + 1 : null;
-  const teamA = liveMatch?.battingTeam?.code || 'T1';
-  const teamB = liveMatch?.bowlingTeam?.code || 'T2';
-  const teams = [teamA, teamB].filter(Boolean).sort();
+  const batTeam = liveMatch?.battingTeam || { code: 'T1', name: 'Team 1' };
+  const bowlTeam = liveMatch?.bowlingTeam || { code: 'T2', name: 'Team 2' };
+  const batCode = String(batTeam.code || '').trim().toUpperCase();
+  const bowlCode = String(bowlTeam.code || '').trim().toUpperCase();
+  const hasPlaceholderTeams =
+    !batCode || !bowlCode || batCode === 'TBC' || bowlCode === 'TBC' || batCode === bowlCode;
+  const isOpenForWinnerPick = Boolean(
+    liveMatch &&
+      (liveMatch.status === 'live' || liveMatch.status === 'upcoming') &&
+      !hasPlaceholderTeams
+  );
+  const teamOptions = hasPlaceholderTeams
+    ? []
+    : [
+        { code: batCode, name: batTeam.name || batCode },
+        { code: bowlCode, name: bowlTeam.name || bowlCode },
+      ].sort((a, b) => a.code.localeCompare(b.code));
 
   const winnerPick = myPredictions.find(
     (p) =>
@@ -66,8 +80,17 @@ export default function PredictionCard({
       return;
     }
 
-    if (!liveMatch || liveMatch.status !== 'live') {
-      setError('Winner picks are open during live matches only.');
+    if (predictionType === 'match_winner') {
+      if (!liveMatch || liveMatch.status === 'completed') {
+        setError('This match has finished — winner picks are closed.');
+        return;
+      }
+      if (hasPlaceholderTeams) {
+        setError('Teams are not confirmed yet for this fixture.');
+        return;
+      }
+    } else if (!liveMatch || liveMatch.status !== 'live') {
+      setError('Next-ball picks are only open during live matches.');
       return;
     }
 
@@ -91,55 +114,87 @@ export default function PredictionCard({
 
   return (
     <section aria-label="Match winner predictions" className="space-y-3">
-      <div className="flex items-baseline justify-between border-b-2 border-amber-glow pb-1.5">
-        <h2 className="font-display text-sm font-bold uppercase tracking-[0.1em] text-[#edece6]">
+      <div className="flex items-center justify-between border-b border-navy-800 pb-2">
+        <h2 className="font-display text-sm font-bold uppercase tracking-[0.08em] text-ink">
           Winner Pick
         </h2>
-        <span className="font-stat text-[11px] font-medium text-amber-glow">
+        <span className="font-stat rounded-full bg-amber-glow/12 px-2.5 py-0.5 text-[10px] font-bold text-amber-glow">
           {isAuthenticated ? `${totalPoints} pts` : '+25 pts'}
         </span>
       </div>
 
       <div className="space-y-3">
         <div>
-          <p className="text-xs text-[#9ca3a3]">Who takes this match?</p>
-          <div className="mt-2 grid grid-cols-2 gap-px bg-navy-750 p-px">
-            {teams.map((code) => {
-              const isPicked = winnerPick?.predictedValue === code;
-              const pct = winnerTotal > 0 ? winnerPcts[code] || 0 : 0;
-              const disabled = Boolean(winnerPick) || submitting === 'match_winner';
+          <p className="text-xs text-[#61746a] dark:text-[#9cb2a4]">Who takes this match?</p>
+          {hasPlaceholderTeams ? (
+            <p className="mt-2.5 rounded-xl border border-dashed border-navy-700 bg-navy-850/40 px-3 py-4 text-center text-xs text-[#61746a] dark:text-[#8ba094]">
+              Teams are not confirmed yet for this fixture — pick another match above.
+            </p>
+          ) : (
+            <div className="mt-2.5 grid grid-cols-2 gap-2">
+              {teamOptions.map((team, idx) => {
+                const isPicked = winnerPick?.predictedValue === team.code;
+                const pct = winnerTotal > 0 ? winnerPcts[team.code] || 0 : 0;
+                const disabled =
+                  Boolean(winnerPick) ||
+                  submitting === 'match_winner' ||
+                  !isOpenForWinnerPick;
 
-              return (
-                <button
-                  key={code}
-                  type="button"
-                  disabled={disabled}
-                  onClick={() => handlePick('match_winner', code)}
-                  className={`px-3 py-2.5 text-left transition-colors disabled:cursor-not-allowed ${
-                    isPicked
-                      ? 'bg-amber-glow text-[#0e1111]'
-                      : 'bg-navy-900 text-[#edece6] hover:bg-navy-850 disabled:opacity-65'
-                  }`}
-                >
-                  <span className="font-display block text-lg font-bold leading-tight tracking-wide">
-                    {code}
-                  </span>
-                  <span
-                    className={`font-stat mt-0.5 block text-[10px] uppercase tracking-wider ${
-                      isPicked ? 'text-[#0e1111]/75' : 'text-[#6b7475]'
+                return (
+                  <button
+                    key={`${team.code}-${idx}`}
+                    type="button"
+                    disabled={disabled}
+                    onClick={() => handlePick('match_winner', team.code)}
+                    className={`kb-btn-press relative overflow-hidden rounded-xl border px-3 py-2.5 text-left transition-all disabled:cursor-not-allowed ${
+                      isPicked
+                        ? 'kb-keep-white border-live-500 bg-live-500 text-white shadow-sm'
+                        : 'border-navy-750 bg-navy-850/70 text-ink hover:border-live-500/70 disabled:opacity-65'
                     }`}
                   >
-                    {winnerTotal > 0 ? `${pct}% backed` : 'Select'}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
+                    {winnerTotal > 0 && !isPicked && (
+                      <span
+                        className="pointer-events-none absolute inset-y-0 left-0 bg-live-500/10 transition-all duration-500"
+                        style={{ width: `${pct}%` }}
+                      />
+                    )}
+                    <span className="relative z-10 font-display block text-base font-extrabold leading-tight tracking-wide">
+                      {team.code}
+                    </span>
+                    <span
+                      className={`relative z-10 block truncate text-[10px] ${
+                        isPicked ? 'text-white/85' : 'text-[#61746a] dark:text-[#8ba094]'
+                      }`}
+                    >
+                      {team.name}
+                    </span>
+                    <span
+                      className={`relative z-10 font-stat mt-1 block text-[10px] font-semibold uppercase tracking-wider ${
+                        isPicked ? 'text-white/90' : 'text-live-500 dark:text-live-400'
+                      }`}
+                    >
+                      {winnerTotal > 0
+                        ? `${pct}% backed`
+                        : isOpenForWinnerPick
+                          ? 'Tap to pick'
+                          : 'Closed'}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {!hasPlaceholderTeams && liveMatch?.status === 'completed' && !winnerPick && (
+            <p className="mt-2 text-[11px] text-[#61746a] dark:text-[#8ba094]">
+              Match finished — winner picks are closed for this fixture.
+            </p>
+          )}
 
           {winnerPick && (
-            <p className="mt-2 flex items-center gap-1.5 text-[11px] text-[#b5bcbc]">
-              <Lock className="h-3 w-3 shrink-0 text-amber-glow" />
-              Locked on <strong className="text-[#edece6]">{winnerPick.predictedValue}</strong>
+            <p className="mt-2 flex items-center gap-1.5 text-[11px] text-[#61746a] dark:text-[#9cb2a4]">
+              <Lock className="h-3 w-3 shrink-0 text-live-500" />
+              Locked on <strong className="text-ink">{winnerPick.predictedValue}</strong>
             </p>
           )}
         </div>

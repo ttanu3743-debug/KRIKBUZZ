@@ -1,12 +1,12 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 
 const ThemeContext = createContext({
-  theme: 'light',
+  theme: 'dark',
   toggleTheme: () => {},
   setTheme: () => {},
 });
 
-const STORAGE_KEY = 'krikbuzz_theme';
+const STORAGE_KEY = 'krikbuzz_theme_v2';
 
 export function ThemeProvider({ children }) {
   const [theme, setTheme] = useState(() => {
@@ -16,7 +16,7 @@ export function ThemeProvider({ children }) {
     } catch {
       // Ignore storage errors
     }
-    return 'light';
+    return 'dark';
   });
 
   useEffect(() => {

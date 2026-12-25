@@ -100,7 +100,7 @@ export function ScorecardTabView({ scorecard, squads = [] }) {
   }
 
   return (
-    <div className="animate-slide-up flex flex-col gap-4 lg:flex-1">
+    <div className="animate-slide-up flex min-w-0 flex-col gap-4 lg:flex-1">
       {scorecardInnings.length > 1 && (
         <div className="no-scrollbar flex items-center gap-2 overflow-x-auto">
           {scorecardInnings.map((inn, idx) => (
@@ -121,7 +121,7 @@ export function ScorecardTabView({ scorecard, squads = [] }) {
       )}
 
       {/* Batting Table */}
-      <div className="border border-navy-750 bg-navy-900">
+      <div className="min-w-0 overflow-hidden border border-navy-750 bg-navy-900">
         <div className="flex items-center justify-between gap-2 border-b border-navy-800 px-4 py-2.5">
           <h2 className="text-xs font-bold uppercase tracking-wider text-slate-200">
             Batting {activeInning?.inning ? `· ${activeInning.inning}` : ''}
@@ -190,7 +190,7 @@ export function ScorecardTabView({ scorecard, squads = [] }) {
       </div>
 
       {/* Bowling Table */}
-      <div className="border border-navy-750 bg-navy-900">
+      <div className="min-w-0 overflow-hidden border border-navy-750 bg-navy-900">
         <div className="flex items-center justify-between border-b border-navy-800 px-4 py-2.5">
           <h2 className="text-xs font-bold uppercase tracking-wider text-slate-200">
             Bowling

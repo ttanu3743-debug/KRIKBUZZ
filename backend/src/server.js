@@ -29,7 +29,7 @@ const start = async () => {
   ]);
 
   if (mongoConnected) {
-    if (process.env.ENABLE_DEMO_SIMULATOR === 'true') {
+    if (process.env.ENABLE_DEMO_SIMULATOR !== 'false') {
       startDemoSimulator();
     }
     startCricketApiSync();

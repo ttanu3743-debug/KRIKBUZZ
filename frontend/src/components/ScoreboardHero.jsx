@@ -34,19 +34,19 @@ const getMatchTimingLabel = (match, nowMs) => {
   const hasStart = !Number.isNaN(startMs);
   const startStr = hasStart
     ? new Date(startMs).toLocaleString('en-IN', {
-        day: 'numeric',
-        month: 'short',
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: true,
-      })
+      day: 'numeric',
+      month: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true,
+    })
     : '';
   const startClockOnly = hasStart
     ? new Date(startMs).toLocaleTimeString('en-IN', {
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: true,
-      })
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true,
+    })
     : '';
 
   if (match.statusLabel === 'LIVE') {
@@ -104,11 +104,10 @@ export default function ScoreboardHero({ match, onViewScorecard }) {
   const matchTimingLabel = getMatchTimingLabel(match, nowMs);
   const compactScore =
     teams.batting.score && teams.batting.score !== '—'
-      ? `${teams.batting.code} ${teams.batting.score}${
-          teams.batting.overs && teams.batting.overs !== '0.0'
-            ? ` (${teams.batting.overs} ov)`
-            : ''
-        }`
+      ? `${teams.batting.code} ${teams.batting.score}${teams.batting.overs && teams.batting.overs !== '0.0'
+        ? ` (${teams.batting.overs} ov)`
+        : ''
+      }`
       : '';
 
   // Subtle flip-flash when live score changes
@@ -166,7 +165,7 @@ export default function ScoreboardHero({ match, onViewScorecard }) {
           }}
         />
 
-        <div className="relative z-10 px-6 py-7 sm:px-9 sm:py-9">
+        <div className="relative z-10 px-4 py-5 sm:px-9 sm:py-9">
           {/* Status Pills Row */}
           <div className="flex flex-wrap items-center gap-2.5 text-[11px] font-semibold">
             <span
@@ -183,8 +182,13 @@ export default function ScoreboardHero({ match, onViewScorecard }) {
               {match.statusLabel || 'LIVE'}
             </span>
             <span className="uppercase tracking-[0.14em] text-[#b9cfc3]">
-              Featured Match
+              {match.isDemo ? 'Live Demo' : 'Featured Match'}
             </span>
+            {match.isDemo && (
+              <span className="rounded-full border border-amber-400/50 bg-amber-500/20 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-200">
+                Demo
+              </span>
+            )}
             {format && (
               <span className="rounded-full border border-white/25 bg-black/25 px-2.5 py-0.5 text-[10px] font-medium text-[#d7e5dd]">
                 {format}
@@ -202,7 +206,7 @@ export default function ScoreboardHero({ match, onViewScorecard }) {
           </div>
 
           {/* Big Match Title */}
-          <h1 className="mt-4 max-w-2xl font-display text-3xl font-extrabold tracking-tight text-white sm:text-5xl">
+          <h1 className="mt-3.5 max-w-2xl break-words font-display text-2xl font-extrabold leading-tight tracking-tight text-white sm:mt-4 sm:text-5xl">
             <span>{teams.batting.name || teams.batting.code}</span>{' '}
             <span className="font-semibold text-[#7da38e]">vs</span>{' '}
             <span>{teams.bowling.name || teams.bowling.code}</span>
@@ -221,13 +225,13 @@ export default function ScoreboardHero({ match, onViewScorecard }) {
           )}
 
           {/* Side-by-Side Scores Row */}
-          <div className="mt-6 flex flex-wrap items-center gap-6 sm:gap-9">
+          <div className="mt-5 flex flex-wrap items-center gap-x-6 gap-y-4 sm:mt-6 sm:gap-9">
             {/* Primary Team */}
-            <div className="flex items-center gap-3.5">
+            <div className="flex min-w-0 items-center gap-2.5 sm:gap-3.5">
               <TeamLogo
                 team={teams.batting}
                 size="lg"
-                className="!h-12 !w-12 !border-white/25 !bg-white/10"
+                className="!h-10 !w-10 !border-white/25 !bg-white/10 sm:!h-12 sm:!w-12"
               />
               <div>
                 <p className="font-stat text-[11px] font-medium text-[#b5cbbc]">
@@ -238,7 +242,7 @@ export default function ScoreboardHero({ match, onViewScorecard }) {
                 </p>
                 <p
                   key={flashKey}
-                  className={`font-score text-3xl font-extrabold leading-tight text-white sm:text-4xl ${flashKey > 0 ? 'score-flash' : ''
+                  className={`font-score text-2xl font-extrabold leading-tight text-white sm:text-4xl ${flashKey > 0 ? 'score-flash' : ''
                     }`}
                 >
                   {teams.batting.score}
@@ -247,11 +251,11 @@ export default function ScoreboardHero({ match, onViewScorecard }) {
             </div>
 
             {/* Second Team */}
-            <div className="flex items-center gap-3.5">
+            <div className="flex min-w-0 items-center gap-2.5 sm:gap-3.5">
               <TeamLogo
                 team={teams.bowling}
                 size="lg"
-                className="!h-12 !w-12 !border-white/25 !bg-white/10"
+                className="!h-10 !w-10 !border-white/25 !bg-white/10 sm:!h-12 sm:!w-12"
               />
               <div>
                 <p className="font-stat text-[11px] font-medium text-[#b5cbbc]">
@@ -260,7 +264,7 @@ export default function ScoreboardHero({ match, onViewScorecard }) {
                     ? `(${teams.bowling.overs} ov)`
                     : ''}
                 </p>
-                <p className="font-score text-3xl font-extrabold leading-tight text-[#e3ede7] sm:text-4xl">
+                <p className="font-score text-2xl font-extrabold leading-tight text-[#e3ede7] sm:text-4xl">
                   {teams.bowling.score}
                 </p>
               </div>
@@ -290,21 +294,36 @@ export default function ScoreboardHero({ match, onViewScorecard }) {
       {(crrVal > 0 || rrrVal > 0 || target || showCaptainsStrip || showPlayingNow) && (
         <div className="rounded-2xl border border-navy-750 bg-navy-900 p-4 shadow-sm sm:px-5">
           <div className="flex flex-wrap items-center justify-between gap-4">
-            <div className="font-stat flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-[#61746a] dark:text-[#9cb2a4]">
+            <div className="flex flex-wrap items-stretch gap-3 sm:gap-5">
               {crrVal > 0 && (
-                <span>
-                  CRR <strong className="ml-1 text-ink">{crrVal.toFixed(2)}</strong>
-                </span>
+                <div className="min-w-[74px] rounded-xl border border-navy-800 bg-navy-850/70 px-3 py-2">
+                  <p className="font-stat text-[10px] font-semibold uppercase tracking-[0.12em] text-[#61746a] dark:text-[#8ba094]">
+                    CRR
+                  </p>
+                  <p className="font-score text-lg font-extrabold leading-tight text-live-500 dark:text-live-400">
+                    {crrVal.toFixed(2)}
+                  </p>
+                </div>
               )}
               {rrrVal > 0 && (
-                <span>
-                  RRR <strong className="ml-1 text-amber-glow">{rrrVal.toFixed(2)}</strong>
-                </span>
+                <div className="min-w-[74px] rounded-xl border border-navy-800 bg-navy-850/70 px-3 py-2">
+                  <p className="font-stat text-[10px] font-semibold uppercase tracking-[0.12em] text-[#61746a] dark:text-[#8ba094]">
+                    RRR
+                  </p>
+                  <p className="font-score text-lg font-extrabold leading-tight text-amber-glow">
+                    {rrrVal.toFixed(2)}
+                  </p>
+                </div>
               )}
               {target && (
-                <span>
-                  Target <strong className="ml-1 text-ink">{target}</strong>
-                </span>
+                <div className="min-w-[74px] rounded-xl border border-navy-800 bg-navy-850/70 px-3 py-2">
+                  <p className="font-stat text-[10px] font-semibold uppercase tracking-[0.12em] text-[#61746a] dark:text-[#8ba094]">
+                    Target
+                  </p>
+                  <p className="font-score text-lg font-extrabold leading-tight text-ink">
+                    {target}
+                  </p>
+                </div>
               )}
             </div>
 

@@ -101,7 +101,7 @@ export default function LiveTabView({
         : [];
 
   return (
-    <div className="animate-slide-up flex flex-col gap-4 lg:min-h-0 lg:flex-1">
+    <div className="animate-slide-up flex min-w-0 flex-col gap-4 lg:min-h-0 lg:flex-1">
       {/* Compact Broadcast Batting & Bowling Table (when data source supplies current players) */}
       {hasPlayers && (
         <div className="overflow-hidden rounded-xl border border-navy-750 bg-navy-900">
@@ -288,7 +288,8 @@ export default function LiveTabView({
         )}
 
         {/* Ball-by-Ball Feed when deliveries exist, otherwise verified real score-change lines */}
-        <div className="divide-y divide-navy-800 lg:max-h-[420px] lg:flex-1 lg:overflow-y-auto">
+        <div className="lg:relative lg:min-h-[320px] lg:flex-1">
+          <div className="max-h-[290px] divide-y divide-navy-800 overflow-y-auto lg:absolute lg:inset-0 lg:max-h-none">
           {hasCommentary ? (
             commentary.map((ball, idx) => {
               const prevBall = commentary[idx - 1];
@@ -399,6 +400,7 @@ export default function LiveTabView({
               Commentary will appear here as live updates arrive.
             </p>
           )}
+          </div>
         </div>
       </section>
     </div>
