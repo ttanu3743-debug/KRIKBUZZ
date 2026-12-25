@@ -1,13 +1,50 @@
 import { useCallback, useEffect, useState } from 'react';
-import { BrowserRouter, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
 import Layout from './components/Layout.jsx';
+import SplashLoader from './components/SplashLoader.jsx';
 import HomePage from './pages/HomePage.jsx';
 import MatchesPage from './pages/MatchesPage.jsx';
 import MatchDetailsPage from './pages/MatchDetailsPage.jsx';
+import {
+  AskPage,
+  ChatPage,
+  LeaderboardPage,
+  PredictionsPage,
+} from './pages/SectionPages.jsx';
 import { LoginPage, SignupPage } from './pages/AuthPages.jsx';
 import NotFoundPage from './pages/NotFoundPage.jsx';
 import { checkHealth } from './services/api.js';
 import { AuthProvider } from './context/AuthContext.jsx';
+
+function AnimatedRoutes({ healthState, runHealthCheck, pushAlert }) {
+  const location = useLocation();
+  return (
+    <div key={location.pathname} className="kb-page-enter">
+      <Routes location={location}>
+        <Route
+          path="/"
+          element={
+            <HomePage
+              healthState={healthState}
+              onRefreshHealth={runHealthCheck}
+              onPushAlert={pushAlert}
+            />
+          }
+        />
+        <Route path="/matches" element={<MatchesPage />} />
+        <Route path="/matches/category/:categorySlug" element={<MatchesPage />} />
+        <Route path="/matches/:matchId" element={<MatchDetailsPage />} />
+        <Route path="/predictions" element={<PredictionsPage />} />
+        <Route path="/leaderboard" element={<LeaderboardPage />} />
+        <Route path="/chat" element={<ChatPage />} />
+        <Route path="/ask" element={<AskPage />} />
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="/signup" element={<SignupPage />} />
+        <Route path="*" element={<NotFoundPage />} />
+      </Routes>
+    </div>
+  );
+}
 
 export default function App() {
   const [healthState, setHealthState] = useState({
@@ -72,6 +109,7 @@ export default function App() {
 
   return (
     <AuthProvider>
+      <SplashLoader />
       <BrowserRouter>
         <Layout
           apiHealth={healthState}
@@ -81,23 +119,11 @@ export default function App() {
           onMarkAllRead={markAllRead}
           onClearAlerts={clearAlerts}
         >
-          <Routes>
-            <Route
-              path="/"
-              element={
-                <HomePage
-                  healthState={healthState}
-                  onRefreshHealth={runHealthCheck}
-                  onPushAlert={pushAlert}
-                />
-              }
-            />
-            <Route path="/matches" element={<MatchesPage />} />
-            <Route path="/matches/:matchId" element={<MatchDetailsPage />} />
-            <Route path="/login" element={<LoginPage />} />
-            <Route path="/signup" element={<SignupPage />} />
-            <Route path="*" element={<NotFoundPage />} />
-          </Routes>
+          <AnimatedRoutes
+            healthState={healthState}
+            runHealthCheck={runHealthCheck}
+            pushAlert={pushAlert}
+          />
         </Layout>
       </BrowserRouter>
     </AuthProvider>

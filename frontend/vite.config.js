@@ -13,7 +13,8 @@ export default defineConfig({
         changeOrigin: true,
       },
       '/ws': {
-        target: 'ws://localhost:5000',
+        target: 'http://localhost:5000',
+        changeOrigin: true,
         ws: true,
       },
     },

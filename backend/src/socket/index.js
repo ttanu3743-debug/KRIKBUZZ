@@ -95,3 +95,12 @@ export const broadcastPredictionSettled = (matchId, payload) => {
     ...payload,
   });
 };
+
+export const broadcastRealMatchUpdate = (matchSnapshot) => {
+  if (!ioInstance || !matchSnapshot?.matchId) return;
+  ioInstance.emit('match_update', {
+    type: 'match_update',
+    matchId: matchSnapshot.matchId,
+    match: matchSnapshot,
+  });
+};

@@ -35,11 +35,17 @@ const loadStoredMatchContext = async (matchId) => {
 
     return {
       matchId,
+      isDemo: Boolean(match?.isDemo),
+      title: match?.title || null,
+      tournament: match?.tournament || null,
       status: match?.status || 'live',
+      statusText: match?.statusText || null,
       innings: match?.innings ?? 1,
       matchCycle: match?.matchCycle ?? 1,
       battingTeam: match?.battingTeam?.code || null,
+      battingTeamName: match?.battingTeam?.name || null,
       bowlingTeam: match?.bowlingTeam?.code || null,
+      bowlingTeamName: match?.bowlingTeam?.name || null,
       score: match ? `${match.runs}/${match.wickets}` : null,
       runs: match?.runs ?? 0,
       wickets: match?.wickets ?? 0,
@@ -50,6 +56,7 @@ const loadStoredMatchContext = async (matchId) => {
       ballsRemaining: match?.ballsRemaining ?? null,
       requiredRunRate: match?.requiredRunRate ?? null,
       firstInningsSummary: match?.firstInningsSummary || null,
+      inningsSummaries: match?.inningsSummaries || [],
       lastResult: match?.lastResult || null,
       extras: match?.extras ?? 0,
       wides: match?.wides ?? 0,
@@ -57,6 +64,11 @@ const loadStoredMatchContext = async (matchId) => {
       partnership: match?.partnership || null,
       activeBatters: match?.activeBatters || [],
       activeBowler: match?.activeBowler || null,
+      squads: (match?.squads || []).map((sq) => ({
+        teamName: sq.teamName,
+        shortname: sq.shortname,
+        players: (sq.players || []).map((p) => `${p.name}${p.role ? ` (${p.role})` : ''}`),
+      })),
       topScorer: topScorer
         ? {
             name: topScorer.name,
@@ -82,6 +94,14 @@ const loadStoredMatchContext = async (matchId) => {
             overs: topBowler.overs,
           }
         : null,
+      battingScorecardInning:
+        match?.scorecardInnings?.[match.scorecardInnings.length - 1]?.inning || null,
+      scorecardMatchesActiveInnings: Boolean(
+        !match?.scorecardInnings?.length ||
+          String(match.scorecardInnings[match.scorecardInnings.length - 1]?.inning || '')
+            .toLowerCase()
+            .includes(String(match?.battingTeam?.name || '').toLowerCase())
+      ),
       battingScorecard: allBatters,
       bowlingScorecard: allBowlers,
       recentBalls: recentBallDocs
@@ -105,11 +125,35 @@ const loadStoredMatchContext = async (matchId) => {
 const buildDeterministicStatAnswer = (question, ctx) => {
   if (!ctx) return null;
   const q = question.toLowerCase();
+  const teamLabel = ctx.battingTeamName || ctx.battingTeam || 'The batting team';
 
+  if (q.includes('playing now') || q.includes('at the crease') || q.includes('current batter') || q.includes('who is batting')) {
+    if (ctx.activeBatters && ctx.activeBatters.length > 0) {
+      const battersText = ctx.activeBatters
+        .map((b) => `${b.name} ${b.runs}(${b.balls})`)
+        .join(' and ');
+      const bowlText = ctx.activeBowler?.name
+        ? ` Bowler: ${ctx.activeBowler.name} (${ctx.activeBowler.wickets}/${ctx.activeBowler.runs} in ${ctx.activeBowler.overs} ov).`
+        : '';
+      return `Currently at the crease: ${battersText}.${bowlText}`;
+    }
+    return `Current live batters are not recorded yet for ${ctx.title || teamLabel}.`;
+  }
+  if (q.includes('squad') || q.includes('players')) {
+    if (ctx.squads && ctx.squads.length > 0) {
+      return ctx.squads
+        .map((s) => `${s.teamName}: ${s.players.slice(0, 6).join(', ')}${s.players.length > 6 ? ` (+${s.players.length - 6} more)` : ''}`)
+        .join(' | ');
+    }
+    return `No squad list is stored for ${ctx.title || teamLabel} yet.`;
+  }
+  if (q.includes('winner') || q.includes('who won') || q.includes('result')) {
+    return ctx.statusText || ctx.lastResult || `${teamLabel} vs ${ctx.bowlingTeamName || ctx.bowlingTeam} is currently ${ctx.status}.`;
+  }
   if (q.includes('top scorer') || q.includes('most runs') || q.includes('highest score')) {
     return ctx.topScorer
-      ? `Top scorer for ${ctx.battingTeam} is ${ctx.topScorer.name} with ${ctx.topScorer.runs} runs off ${ctx.topScorer.balls} balls (${ctx.topScorer.fours} fours, ${ctx.topScorer.sixes} sixes).`
-      : 'No batting runs have been recorded yet in this innings.';
+      ? `Top scorer is ${ctx.topScorer.name} with ${ctx.topScorer.runs} runs off ${ctx.topScorer.balls} balls (${ctx.topScorer.fours} fours, ${ctx.topScorer.sixes} sixes).`
+      : 'No batting runs have been recorded yet in this match.';
   }
   if (q.includes('boundar') || q.includes('four') || q.includes('six')) {
     return ctx.mostBoundaries
@@ -117,19 +161,22 @@ const buildDeterministicStatAnswer = (question, ctx) => {
       : 'No boundary statistics are recorded yet.';
   }
   if (q.includes('wicket')) {
-    return `${ctx.wickets} wicket${ctx.wickets === 1 ? ' has' : 's have'} fallen so far. ${ctx.battingTeam} is ${ctx.score} in ${ctx.overs} overs.`;
+    return `${ctx.wickets} wicket${ctx.wickets === 1 ? ' has' : 's have'} fallen so far. ${teamLabel} is ${ctx.score} in ${ctx.overs} overs.`;
   }
   if (q.includes('run rate') || q.includes('crr') || q.includes('rrr')) {
     const reqPart =
       ctx.target && ctx.requiredRunRate
         ? ` Required run rate is ${ctx.requiredRunRate}.`
         : '';
-    return `The current run rate is ${ctx.currentRunRate} (${ctx.battingTeam} ${ctx.score} in ${ctx.overs} overs).${reqPart}`;
+    return `The current run rate is ${ctx.currentRunRate} (${teamLabel} ${ctx.score} in ${ctx.overs} overs).${reqPart}`;
   }
   if (q.includes('require') || q.includes('target') || q.includes('need')) {
+    if (ctx.statusText && /need/i.test(ctx.statusText)) {
+      return `${ctx.statusText} (${teamLabel} ${ctx.score} in ${ctx.overs} overs).`;
+    }
     return ctx.target
-      ? `${ctx.battingTeam} needs ${ctx.runsRequired} runs from ${ctx.ballsRemaining} balls to reach the target of ${ctx.target}.`
-      : `${ctx.battingTeam} is batting first (${ctx.score} in ${ctx.overs} overs), so no chase target has been set yet.`;
+      ? `${teamLabel} needs ${ctx.runsRequired} runs from ${ctx.ballsRemaining} balls to reach the target of ${ctx.target}.`
+      : `${teamLabel} is at ${ctx.score} in ${ctx.overs} overs, with no chase target set yet.`;
   }
   if (q.includes('bowler') || q.includes('bowling')) {
     return ctx.topBowler
@@ -137,10 +184,11 @@ const buildDeterministicStatAnswer = (question, ctx) => {
       : 'No bowling figures are recorded yet.';
   }
   if (q.includes('score') || q.includes('over')) {
-    return `${ctx.battingTeam} is currently ${ctx.score} in ${ctx.overs} overs (CRR ${ctx.currentRunRate}).`;
+    const note = ctx.statusText ? ` ${ctx.statusText}.` : '';
+    return `${teamLabel} is currently ${ctx.score} in ${ctx.overs} overs (CRR ${ctx.currentRunRate}).${note}`;
   }
 
-  return `${ctx.battingTeam} is currently ${ctx.score} in ${ctx.overs} overs (CRR ${ctx.currentRunRate}, ${ctx.wickets} wicket${ctx.wickets === 1 ? '' : 's'} fallen).`;
+  return `${teamLabel} is currently ${ctx.score} in ${ctx.overs} overs (CRR ${ctx.currentRunRate}, ${ctx.wickets} wicket${ctx.wickets === 1 ? '' : 's'} fallen).${ctx.statusText ? ` ${ctx.statusText}.` : ''}`;
 };
 
 /**
@@ -173,8 +221,9 @@ export const askTheMatch = async (req, res, next) => {
     const systemInstruction = matchContext
       ? 'You are Krikbuzz Live AI, a concise, accurate cricket match assistant. ' +
         'Answer questions about this live match using ONLY the verified JSON match data provided below (retrieved directly from MongoDB). ' +
+        'IMPORTANT: If `scorecardMatchesActiveInnings` is false, `battingScorecard` and `bowlingScorecard` are from the PREVIOUS innings (`battingScorecardInning`), NOT the players batting right now — NEVER say those players are currently at the crease, and do not mention internal field names like `scorecardMatchesActiveInnings` in your reply. Say it naturally (e.g., "the current innings batters are not available yet"). ' +
         'NEVER invent, guess, or alter any score, wicket, player stat, or boundary count. ' +
-        'If a specific stat is null or unavailable in the JSON (e.g., runsRequired during innings 1 when target is null), state that clearly. ' +
+        'If a specific stat is null, empty, or unavailable in the JSON, state that clearly. ' +
         'Keep answers concise (1–3 sentences) and cite exact figures from the data.'
       : 'You are Krikbuzz Live AI, a concise cricket assistant. ' +
         'There are currently NO stored live match statistics in MongoDB for this match. ' +

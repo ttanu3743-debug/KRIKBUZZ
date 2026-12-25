@@ -6,7 +6,7 @@ export function createMatchSocket(matchId = 'demo', since = 0) {
   return io(SOCKET_ORIGIN || undefined, {
     path: '/ws',
     query: { matchId, since: String(since) },
-    transports: ['websocket', 'polling'],
+    transports: ['polling', 'websocket'],
     reconnection: true,
     reconnectionAttempts: Infinity,
     reconnectionDelay: 1000,

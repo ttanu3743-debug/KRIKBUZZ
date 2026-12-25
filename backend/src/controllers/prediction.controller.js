@@ -9,8 +9,6 @@ import {
   buildPredictionSummary,
 } from '../services/prediction.service.js';
 
-const VALID_TEAMS = new Set(['IND', 'AUS']);
-
 export const createPrediction = async (req, res, next) => {
   try {
     if (!isDbConnected()) {
@@ -50,13 +48,23 @@ export const createPrediction = async (req, res, next) => {
     let targetSeq = 0;
 
     if (predictionType === 'match_winner') {
-      if (!VALID_TEAMS.has(predictedValue)) {
+      const validTeams = new Set(
+        [match.battingTeam?.code, match.bowlingTeam?.code]
+          .filter(Boolean)
+          .map((c) => String(c).toUpperCase())
+      );
+      if (!validTeams.has(predictedValue)) {
         return res.status(400).json({
-          error: `predictedValue must be one of: ${match.battingTeam.code}, ${match.bowlingTeam.code}.`,
+          error: `predictedValue must be one of: ${[...validTeams].join(', ')}.`,
         });
       }
       targetSeq = 0;
     } else {
+      if (!match.isDemo && match.source !== 'demo') {
+        return res.status(400).json({
+          error: 'Next-ball predictions are only available on the live ball-by-ball demo stream.',
+        });
+      }
       // next_ball prediction targets the next unbowled delivery
       if (!NEXT_BALL_OPTIONS.includes(predictedValue)) {
         return res.status(400).json({

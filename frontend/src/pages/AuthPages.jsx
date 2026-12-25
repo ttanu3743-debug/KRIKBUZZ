@@ -7,16 +7,63 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function AuthShell({ title, subtitle, children, footer }) {
   return (
-    <div className="mx-auto flex min-h-[68vh] max-w-sm items-center justify-center py-6">
-      <div className="w-full rounded-xl border border-navy-750 bg-navy-900 p-6 sm:p-7">
-        <div className="mb-5">
-          <h1 className="font-display text-xl font-bold text-white">{title}</h1>
-          <p className="mt-1 text-xs text-slate-400">{subtitle}</p>
+    <div className="mx-auto grid max-w-4xl overflow-hidden rounded-2xl border border-navy-750 bg-navy-900 shadow-sm md:grid-cols-12">
+      {/* Left Stadium Editorial Panel */}
+      <div className="kb-keep-white relative hidden flex-col justify-between overflow-hidden bg-[#0b2217] p-8 md:col-span-5 md:flex">
+        <img
+          src="/hero-stadium.jpg"
+          alt="Floodlit cricket stadium"
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover object-right opacity-45"
+        />
+        <div
+          className="pointer-events-none absolute inset-0"
+          style={{
+            background:
+              'linear-gradient(180deg, rgba(11,34,23,0.92) 0%, rgba(11,34,23,0.78) 55%, rgba(11,34,23,0.95) 100%)',
+          }}
+        />
+
+        <div className="relative z-10">
+          <p className="font-stat text-[10px] font-semibold uppercase tracking-[0.18em] text-[#7ae5a8]">
+            Krikbuzz Pavilion
+          </p>
+          <h2 className="mt-3 font-display text-3xl font-extrabold leading-tight tracking-tight text-white">
+            Your seat in the front row.
+          </h2>
+          <p className="mt-3 text-xs leading-relaxed text-[#c6dbd0]">
+            Follow international, India, and domestic matches live, back your match winner, challenge friends in cricket trivia, and ask our AI anything about the game.
+          </p>
+        </div>
+
+        <div className="relative z-10 space-y-3 border-t border-white/15 pt-5">
+          <blockquote className="text-xs italic leading-relaxed text-[#dcebe2]">
+            &ldquo;One good over can change a match; one bold call can top the standings.&rdquo;
+          </blockquote>
+          <div className="grid grid-cols-2 gap-3 pt-1 text-[11px]">
+            <div>
+              <p className="font-bold text-[#7ae5a8]">Fan Standings</p>
+              <p className="text-[#b5cbbc]">+25 pts per winning pick</p>
+            </div>
+            <div>
+              <p className="font-bold text-[#7ae5a8]">Match Companion</p>
+              <p className="text-[#b5cbbc]">Trivia, chat &amp; live Q&amp;A</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Right Form Column */}
+      <div className="p-6 sm:p-8 md:col-span-7">
+        <div className="mb-6">
+          <h1 className="font-display text-2xl font-extrabold tracking-tight text-ink">
+            {title}
+          </h1>
+          <p className="mt-1 text-xs text-[#61746a] dark:text-[#8ba094]">{subtitle}</p>
         </div>
 
         {children}
 
-        <div className="mt-5 border-t border-navy-800 pt-4 text-center text-xs text-slate-400">
+        <div className="mt-6 border-t border-navy-800 pt-4 text-xs text-[#61746a] dark:text-[#8ba094]">
           {footer}
         </div>
       </div>
@@ -60,20 +107,23 @@ export function LoginPage() {
 
   return (
     <AuthShell
-      title="Log in"
-      subtitle="Continue to predictions, fan chat, and standings."
+      title="Sign in"
+      subtitle="Continue to match winner picks, fan threads, and standings."
       footer={
         <>
-          No account yet?{' '}
+          New to Krikbuzz Live?{' '}
           <Link to="/signup" className="font-semibold text-live-400 hover:underline">
-            Sign up
+            Create an account
           </Link>
         </>
       }
     >
       <form onSubmit={handleSubmit} noValidate className="space-y-4">
         <div>
-          <label htmlFor="login-email" className="mb-1 block text-xs font-medium text-slate-300">
+          <label
+            htmlFor="login-email"
+            className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-[#9ca3a3]"
+          >
             Email
           </label>
           <input
@@ -84,12 +134,15 @@ export function LoginPage() {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="you@example.com"
-            className="w-full rounded-lg border border-navy-700 bg-navy-950 px-3 py-2 text-sm text-white placeholder-slate-500 outline-none focus:border-live-500"
+            className="w-full border border-navy-700 bg-navy-950 px-3 py-2.5 text-sm text-[#edece6] placeholder-[#555f61] outline-none focus:border-live-500"
           />
         </div>
 
         <div>
-          <label htmlFor="login-password" className="mb-1 block text-xs font-medium text-slate-300">
+          <label
+            htmlFor="login-password"
+            className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-[#9ca3a3]"
+          >
             Password
           </label>
           <div className="relative">
@@ -101,13 +154,13 @@ export function LoginPage() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="Enter password"
-              className="w-full rounded-lg border border-navy-700 bg-navy-950 px-3 py-2 pr-10 text-sm text-white placeholder-slate-500 outline-none focus:border-live-500"
+              className="w-full border border-navy-700 bg-navy-950 px-3 py-2.5 pr-10 text-sm text-[#edece6] placeholder-[#555f61] outline-none focus:border-live-500"
             />
             <button
               type="button"
               onClick={() => setShowPw((v) => !v)}
               aria-label={showPw ? 'Hide password' : 'Show password'}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-[#6b7475] hover:text-[#edece6]"
             >
               {showPw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
             </button>
@@ -115,7 +168,10 @@ export function LoginPage() {
         </div>
 
         {error && (
-          <div role="alert" className="rounded-lg border border-wicket-500/35 bg-wicket-500/10 px-3 py-2 text-xs text-rose-200">
+          <div
+            role="alert"
+            className="border-l-2 border-wicket-500 bg-navy-950 px-3 py-2 text-xs text-wicket-400"
+          >
             {error}
           </div>
         )}
@@ -123,10 +179,10 @@ export function LoginPage() {
         <button
           type="submit"
           disabled={submitting}
-          className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-live-500 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-live-600 disabled:opacity-60"
+          className="inline-flex w-full items-center justify-center gap-2 bg-live-500 py-2.5 text-xs font-bold uppercase tracking-[0.1em] text-[#f4f3ee] transition-colors hover:bg-live-600 disabled:opacity-60"
         >
           {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
-          Log in
+          Sign in
         </button>
       </form>
     </AuthShell>
@@ -176,19 +232,22 @@ export function SignupPage() {
   return (
     <AuthShell
       title="Create account"
-      subtitle="Join fans predicting live balls and chatting in real time."
+      subtitle="Join readers predicting live matches and discussing cricket."
       footer={
         <>
-          Already have an account?{' '}
+          Already registered?{' '}
           <Link to="/login" className="font-semibold text-live-400 hover:underline">
-            Log in
+            Sign in
           </Link>
         </>
       }
     >
       <form onSubmit={handleSubmit} noValidate className="space-y-4">
         <div>
-          <label htmlFor="signup-name" className="mb-1 block text-xs font-medium text-slate-300">
+          <label
+            htmlFor="signup-name"
+            className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-[#9ca3a3]"
+          >
             Display name
           </label>
           <input
@@ -201,12 +260,15 @@ export function SignupPage() {
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="Your name"
-            className="w-full rounded-lg border border-navy-700 bg-navy-950 px-3 py-2 text-sm text-white placeholder-slate-500 outline-none focus:border-live-500"
+            className="w-full border border-navy-700 bg-navy-950 px-3 py-2.5 text-sm text-[#edece6] placeholder-[#555f61] outline-none focus:border-live-500"
           />
         </div>
 
         <div>
-          <label htmlFor="signup-email" className="mb-1 block text-xs font-medium text-slate-300">
+          <label
+            htmlFor="signup-email"
+            className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-[#9ca3a3]"
+          >
             Email
           </label>
           <input
@@ -217,12 +279,15 @@ export function SignupPage() {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="you@example.com"
-            className="w-full rounded-lg border border-navy-700 bg-navy-950 px-3 py-2 text-sm text-white placeholder-slate-500 outline-none focus:border-live-500"
+            className="w-full border border-navy-700 bg-navy-950 px-3 py-2.5 text-sm text-[#edece6] placeholder-[#555f61] outline-none focus:border-live-500"
           />
         </div>
 
         <div>
-          <label htmlFor="signup-password" className="mb-1 block text-xs font-medium text-slate-300">
+          <label
+            htmlFor="signup-password"
+            className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-[#9ca3a3]"
+          >
             Password
           </label>
           <div className="relative">
@@ -235,13 +300,13 @@ export function SignupPage() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="Minimum 8 characters"
-              className="w-full rounded-lg border border-navy-700 bg-navy-950 px-3 py-2 pr-10 text-sm text-white placeholder-slate-500 outline-none focus:border-live-500"
+              className="w-full border border-navy-700 bg-navy-950 px-3 py-2.5 pr-10 text-sm text-[#edece6] placeholder-[#555f61] outline-none focus:border-live-500"
             />
             <button
               type="button"
               onClick={() => setShowPw((v) => !v)}
               aria-label={showPw ? 'Hide password' : 'Show password'}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-[#6b7475] hover:text-[#edece6]"
             >
               {showPw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
             </button>
@@ -249,7 +314,10 @@ export function SignupPage() {
         </div>
 
         {error && (
-          <div role="alert" className="rounded-lg border border-wicket-500/35 bg-wicket-500/10 px-3 py-2 text-xs text-rose-200">
+          <div
+            role="alert"
+            className="border-l-2 border-wicket-500 bg-navy-950 px-3 py-2 text-xs text-wicket-400"
+          >
             {error}
           </div>
         )}
@@ -257,10 +325,10 @@ export function SignupPage() {
         <button
           type="submit"
           disabled={submitting}
-          className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-live-500 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-live-600 disabled:opacity-60"
+          className="inline-flex w-full items-center justify-center gap-2 bg-live-500 py-2.5 text-xs font-bold uppercase tracking-[0.1em] text-[#f4f3ee] transition-colors hover:bg-live-600 disabled:opacity-60"
         >
           {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
-          Sign up
+          Create account
         </button>
       </form>
     </AuthShell>

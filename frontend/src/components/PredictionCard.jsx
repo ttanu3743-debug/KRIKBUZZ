@@ -29,10 +29,11 @@ export default function PredictionCard({
   const [notice, setNotice] = useState('');
 
   const matchCycle = liveMatch?.matchCycle || 1;
-  const nextSeq = liveMatch ? (liveMatch.lastSeq || 0) + 1 : null;
-  const teamA = liveMatch?.battingTeam?.code || 'IND';
-  const teamB = liveMatch?.bowlingTeam?.code || 'AUS';
-  const teams = [teamA, teamB].sort();
+  const isDemoMatch = Boolean(liveMatch?.isDemo);
+  const nextSeq = isDemoMatch && liveMatch ? (liveMatch.lastSeq || 0) + 1 : null;
+  const teamA = liveMatch?.battingTeam?.code || 'T1';
+  const teamB = liveMatch?.bowlingTeam?.code || 'T2';
+  const teams = [teamA, teamB].filter(Boolean).sort();
 
   const winnerPick = myPredictions.find(
     (p) =>
@@ -61,12 +62,12 @@ export default function PredictionCard({
     setNotice('');
 
     if (!isAuthenticated) {
-      setError('Log in to lock in predictions and earn points.');
+      setError('Sign in to submit picks and track points.');
       return;
     }
 
     if (!liveMatch || liveMatch.status !== 'live') {
-      setError('Waiting for live match data.');
+      setError('Winner picks are open during live matches only.');
       return;
     }
 
@@ -77,7 +78,7 @@ export default function PredictionCard({
         predictionType,
         predictedValue,
       });
-      setNotice(resp.data?.message || 'Prediction locked in.');
+      setNotice(resp.data?.message || 'Pick recorded.');
       if (onSubmitted) {
         onSubmitted(resp.data?.prediction, resp.data?.summary);
       }
@@ -89,28 +90,20 @@ export default function PredictionCard({
   };
 
   return (
-    <section
-      aria-label="Match winner and next ball predictions"
-      className="overflow-hidden rounded-xl border border-navy-750 bg-navy-900"
-    >
-      <div className="flex items-center justify-between border-b border-navy-800 border-t-2 border-t-amber-glow px-4 py-2.5">
-        <h2 className="text-xs font-bold uppercase tracking-wider text-slate-200">
-          Predictions
+    <section aria-label="Match winner predictions" className="space-y-3">
+      <div className="flex items-baseline justify-between border-b-2 border-amber-glow pb-1.5">
+        <h2 className="font-display text-sm font-bold uppercase tracking-[0.1em] text-[#edece6]">
+          Winner Pick
         </h2>
-        <span className="tabular-nums text-[11px] font-semibold text-amber-glow">
-          {isAuthenticated ? `${totalPoints} pts` : `Match #${matchCycle}`}
+        <span className="font-stat text-[11px] font-medium text-amber-glow">
+          {isAuthenticated ? `${totalPoints} pts` : '+25 pts'}
         </span>
       </div>
 
-      <div className="space-y-4 p-4">
-        {/* 1. Match Winner */}
+      <div className="space-y-3">
         <div>
-          <div className="flex items-baseline justify-between gap-2">
-            <h3 className="text-sm font-bold text-white">Who wins this match?</h3>
-            <span className="tabular-nums text-[11px] text-slate-400">+25 pts</span>
-          </div>
-
-          <div className="mt-2.5 grid grid-cols-2 gap-2">
+          <p className="text-xs text-[#9ca3a3]">Who takes this match?</p>
+          <div className="mt-2 grid grid-cols-2 gap-px bg-navy-750 p-px">
             {teams.map((code) => {
               const isPicked = winnerPick?.predictedValue === code;
               const pct = winnerTotal > 0 ? winnerPcts[code] || 0 : 0;
@@ -122,19 +115,21 @@ export default function PredictionCard({
                   type="button"
                   disabled={disabled}
                   onClick={() => handlePick('match_winner', code)}
-                  className={`rounded-lg border px-3 py-2.5 text-center transition-colors disabled:cursor-not-allowed ${
+                  className={`px-3 py-2.5 text-left transition-colors disabled:cursor-not-allowed ${
                     isPicked
-                      ? 'border-amber-glow bg-amber-glow text-navy-950'
-                      : 'border-navy-700 bg-navy-850 text-white hover:border-navy-600 hover:bg-navy-800 disabled:opacity-60'
+                      ? 'bg-amber-glow text-[#0e1111]'
+                      : 'bg-navy-900 text-[#edece6] hover:bg-navy-850 disabled:opacity-65'
                   }`}
                 >
-                  <span className="block text-sm font-bold">{code}</span>
+                  <span className="font-display block text-lg font-bold leading-tight tracking-wide">
+                    {code}
+                  </span>
                   <span
-                    className={`tabular-nums mt-0.5 block text-[11px] ${
-                      isPicked ? 'text-navy-950/75' : 'text-slate-400'
+                    className={`font-stat mt-0.5 block text-[10px] uppercase tracking-wider ${
+                      isPicked ? 'text-[#0e1111]/75' : 'text-[#6b7475]'
                     }`}
                   >
-                    {winnerTotal > 0 ? `${pct}% picked` : 'Select'}
+                    {winnerTotal > 0 ? `${pct}% backed` : 'Select'}
                   </span>
                 </button>
               );
@@ -142,95 +137,86 @@ export default function PredictionCard({
           </div>
 
           {winnerPick && (
-            <p className="mt-2 flex items-center gap-1.5 text-[11px] text-slate-300">
+            <p className="mt-2 flex items-center gap-1.5 text-[11px] text-[#b5bcbc]">
               <Lock className="h-3 w-3 shrink-0 text-amber-glow" />
-              Locked: <strong className="text-white">{winnerPick.predictedValue}</strong> to win Match #{matchCycle}
+              Locked on <strong className="text-[#edece6]">{winnerPick.predictedValue}</strong>
             </p>
           )}
         </div>
 
-        <div className="h-px bg-navy-800" />
+        {isDemoMatch && (
+          <div className="border-t border-navy-800 pt-3">
+            <div className="flex items-baseline justify-between gap-2">
+              <p className="text-xs font-medium text-[#edece6]">
+                Next ball {nextSeq ? `(#${nextSeq})` : ''}
+              </p>
+              <span className="font-stat text-[10px] text-[#6b7475]">+10 pts</span>
+            </div>
 
-        {/* 2. Next Ball Outcome */}
-        <div>
-          <div className="flex items-baseline justify-between gap-2">
-            <h3 className="text-sm font-bold text-white">
-              Next ball {nextSeq ? `(#${nextSeq})` : ''}
-            </h3>
-            <span className="tabular-nums text-[11px] text-slate-400">+10 pts</span>
-          </div>
+            <div className="mt-2 grid grid-cols-4 gap-1 sm:grid-cols-7">
+              {BALL_CHOICES.map((choice) => {
+                const isPicked = activeBallPick?.predictedValue === choice.id;
+                const disabled =
+                  Boolean(activeBallPick) || submitting === 'next_ball' || !nextSeq;
 
-          <div className="mt-2.5 grid grid-cols-4 gap-1.5 sm:grid-cols-7">
-            {BALL_CHOICES.map((choice) => {
-              const isPicked = activeBallPick?.predictedValue === choice.id;
-              const disabled =
-                Boolean(activeBallPick) || submitting === 'next_ball' || !nextSeq;
-
-              return (
-                <button
-                  key={choice.id}
-                  type="button"
-                  disabled={disabled}
-                  onClick={() => handlePick('next_ball', choice.id)}
-                  className={`rounded-lg border px-1 py-2 text-center transition-colors disabled:cursor-not-allowed ${
-                    isPicked
-                      ? 'border-amber-glow bg-amber-glow text-navy-950'
-                      : 'border-navy-700 bg-navy-850 text-white hover:border-navy-600 hover:bg-navy-800 disabled:opacity-55'
-                  }`}
-                >
-                  <span className="tabular-nums block text-xs font-bold leading-none">
-                    {choice.label}
-                  </span>
-                  <span
-                    className={`mt-1 block text-[9px] leading-none ${
-                      isPicked ? 'text-navy-950/75' : 'text-slate-400'
+                return (
+                  <button
+                    key={choice.id}
+                    type="button"
+                    disabled={disabled}
+                    onClick={() => handlePick('next_ball', choice.id)}
+                    className={`border px-1 py-1.5 text-center transition-colors disabled:cursor-not-allowed ${
+                      isPicked
+                        ? 'border-amber-glow bg-amber-glow text-[#0e1111]'
+                        : 'border-navy-750 bg-navy-900 text-[#edece6] hover:border-navy-600 disabled:opacity-55'
                     }`}
                   >
-                    {choice.sub}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-
-          {activeBallPick && (
-            <p className="mt-2 text-[11px] text-slate-300">
-              Locked <strong className="text-white">{activeBallPick.predictedValue}</strong> for ball #{activeBallPick.targetSeq}
-            </p>
-          )}
-
-          {lastBallResult && (
-            <div
-              className={`mt-2.5 flex items-center gap-2 rounded-lg border px-3 py-2 text-xs ${
-                lastBallResult.isCorrect
-                  ? 'border-live-500/40 bg-live-500/10 text-live-400'
-                  : 'border-wicket-500/35 bg-wicket-500/10 text-wicket-400'
-              }`}
-            >
-              {lastBallResult.isCorrect ? (
-                <CheckCircle2 className="h-4 w-4 shrink-0" />
-              ) : (
-                <XCircle className="h-4 w-4 shrink-0" />
-              )}
-              <span className="tabular-nums">
-                Ball #{lastBallResult.targetSeq} was <strong>{lastBallResult.actualValue}</strong>
-                {lastBallResult.isCorrect
-                  ? ` — won +${lastBallResult.points} pts`
-                  : ` — missed (${lastBallResult.predictedValue})`}
-              </span>
+                    <span className="font-stat block text-xs font-semibold leading-none">
+                      {choice.label}
+                    </span>
+                    <span
+                      className={`mt-1 block text-[9px] leading-none ${
+                        isPicked ? 'text-[#0e1111]/75' : 'text-[#6b7475]'
+                      }`}
+                    >
+                      {choice.sub}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
-          )}
-        </div>
+
+            {lastBallResult && (
+              <div
+                className={`mt-2 flex items-center gap-2 border-l-2 px-2.5 py-1.5 text-[11px] ${
+                  lastBallResult.isCorrect
+                    ? 'border-live-500 bg-navy-900 text-live-400'
+                    : 'border-wicket-500 bg-navy-900 text-wicket-400'
+                }`}
+              >
+                {lastBallResult.isCorrect ? (
+                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                ) : (
+                  <XCircle className="h-3.5 w-3.5 shrink-0" />
+                )}
+                <span className="font-stat">
+                  #{lastBallResult.targetSeq} was {lastBallResult.actualValue}
+                  {lastBallResult.isCorrect ? ` (+${lastBallResult.points})` : ''}
+                </span>
+              </div>
+            )}
+          </div>
+        )}
 
         {submitting && (
-          <p className="flex items-center gap-1.5 text-xs text-slate-400">
-            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            Submitting…
+          <p className="flex items-center gap-1.5 text-[11px] text-[#8b9494]">
+            <Loader2 className="h-3 w-3 animate-spin" />
+            Recording pick…
           </p>
         )}
 
         {notice && !error && (
-          <p className="rounded-lg bg-navy-850 px-3 py-2 text-xs text-live-400">
+          <p className="border-l-2 border-live-500 bg-navy-900 px-2.5 py-1.5 text-[11px] text-live-400">
             {notice}
           </p>
         )}
@@ -238,14 +224,14 @@ export default function PredictionCard({
         {error && (
           <div
             role="alert"
-            className="rounded-lg border border-wicket-500/35 bg-wicket-500/10 px-3 py-2 text-xs text-rose-200"
+            className="border-l-2 border-wicket-500 bg-navy-900 px-2.5 py-1.5 text-[11px] text-wicket-400"
           >
             {error}
             {!isAuthenticated && (
               <>
                 {' '}
-                <Link to="/login" className="font-semibold text-white underline">
-                  Log in
+                <Link to="/login" className="font-semibold text-[#edece6] underline">
+                  Sign in
                 </Link>
               </>
             )}

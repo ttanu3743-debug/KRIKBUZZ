@@ -3,14 +3,18 @@ import { Ball } from '../models/Ball.js';
 import { Match } from '../models/Match.js';
 import { isCricketApiConfigured } from '../services/cricketApi/cricketDataProvider.js';
 import {
+  getRateLimitInfo,
   syncCountrySearchMatches,
+  syncMatchDetails,
   syncRealMatches,
 } from '../services/cricketApi/matchSync.service.js';
+import { resolvePlayerPhotos } from '../services/playerPhoto.service.js';
 import {
   ensureDemoMatch,
   serializeMatch,
   simulateOneBall,
 } from '../simulator/matchSimulator.js';
+import { classifyMatchCategory } from '../utils/matchCategory.js';
 
 /**
  * GET /api/matches?status=live|upcoming|completed&format=&q=&year=&includeDemo=true&page=1&limit=30
@@ -24,21 +28,24 @@ export const listMatches = async (req, res, next) => {
       });
     }
 
-    await ensureDemoMatch();
-
-    const filter = {};
+    const filter = { isDemo: false };
     const status = typeof req.query.status === 'string' ? req.query.status.trim().toLowerCase() : '';
     const format = typeof req.query.format === 'string' ? req.query.format.trim().toUpperCase() : '';
+    const category = typeof req.query.category === 'string' ? req.query.category.trim().toLowerCase() : '';
     const query = typeof req.query.q === 'string' ? req.query.q.trim() : '';
     const country = typeof req.query.country === 'string' ? req.query.country.trim() : '';
     const yearRaw = Number.parseInt(String(req.query.year ?? ''), 10);
-    const includeDemo = req.query.includeDemo !== 'false';
-    const onlyReal = req.query.source === 'real' || req.query.includeDemo === 'false';
-    const searchTerm = country || query;
+    const includeDemo = req.query.includeDemo === 'true';
+    const remoteSearch = req.query.remote === 'true';
 
-    // Live-search CricketData.org (cached 5 min) so users can find matches in ANY country
-    if (searchTerm && searchTerm.length >= 2 && isCricketApiConfigured()) {
-      await syncCountrySearchMatches(searchTerm);
+    if (includeDemo) {
+      delete filter.isDemo;
+      await ensureDemoMatch();
+    }
+
+    // Only hit external CricketData.org search when explicitly requested (prevents quota exhaustion)
+    if (remoteSearch && (country || query) && isCricketApiConfigured()) {
+      await syncCountrySearchMatches(country || query);
     }
 
     if (['live', 'upcoming', 'completed'].includes(status)) {
@@ -49,11 +56,6 @@ export const listMatches = async (req, res, next) => {
     }
     if (!Number.isNaN(yearRaw) && yearRaw >= 1900 && yearRaw <= 2100) {
       filter.year = yearRaw;
-    }
-    if (onlyReal) {
-      filter.isDemo = false;
-    } else if (!includeDemo) {
-      filter.isDemo = false;
     }
 
     const andClauses = [];
@@ -91,7 +93,7 @@ export const listMatches = async (req, res, next) => {
     }
 
     const page = Math.max(1, Number.parseInt(String(req.query.page ?? '1'), 10) || 1);
-    const limit = Math.min(50, Math.max(1, Number.parseInt(String(req.query.limit ?? '30'), 10) || 30));
+    const limit = Math.min(100, Math.max(1, Number.parseInt(String(req.query.limit ?? '100'), 10) || 100));
     const skip = (page - 1) * limit;
 
     const sort =
@@ -101,12 +103,37 @@ export const listMatches = async (req, res, next) => {
           ? { completedAt: -1, updatedAt: -1 }
           : { isDemo: 1, updatedAt: -1 };
 
-    const [docs, total, batNames, bowlNames] = await Promise.all([
-      Match.find(filter).sort(sort).skip(skip).limit(limit),
-      Match.countDocuments(filter),
-      Match.distinct('battingTeam.name'),
-      Match.distinct('bowlingTeam.name'),
+    const [allRealDocs, docs, batNames, bowlNames] = await Promise.all([
+      Match.find({ isDemo: false })
+        .select('status tournament series title battingTeam.name bowlingTeam.name'),
+      Match.find(filter).sort(sort),
+      Match.distinct('battingTeam.name', { isDemo: false }),
+      Match.distinct('bowlingTeam.name', { isDemo: false }),
     ]);
+
+    // Compute accurate counts across the 3 categories & 3 statuses
+    const counts = {
+      total: { live: 0, upcoming: 0, completed: 0, all: 0 },
+      india_state: { live: 0, upcoming: 0, completed: 0, all: 0 },
+      india_intl: { live: 0, upcoming: 0, completed: 0, all: 0 },
+      international: { live: 0, upcoming: 0, completed: 0, all: 0 },
+    };
+    for (const d of allRealDocs) {
+      const cat = classifyMatchCategory(d);
+      if (counts[cat] && ['live', 'upcoming', 'completed'].includes(d.status)) {
+        counts[cat][d.status] += 1;
+        counts[cat].all += 1;
+        counts.total[d.status] += 1;
+        counts.total.all += 1;
+      }
+    }
+
+    const filteredDocs = ['india_state', 'india_intl', 'international'].includes(category)
+      ? docs.filter((d) => classifyMatchCategory(d) === category)
+      : docs;
+
+    const total = filteredDocs.length;
+    const pagedDocs = filteredDocs.slice(skip, skip + limit);
 
     const availableCountries = [
       ...new Set(
@@ -117,7 +144,8 @@ export const listMatches = async (req, res, next) => {
     ].sort((a, b) => a.localeCompare(b));
 
     return res.status(200).json({
-      matches: docs.map(serializeMatch),
+      matches: pagedDocs.map(serializeMatch),
+      counts,
       availableCountries,
       pagination: {
         page,
@@ -144,11 +172,19 @@ export const getMatchById = async (req, res, next) => {
     if (!matchId) {
       return res.status(400).json({ error: 'Match ID is required.' });
     }
-    const doc = await Match.findOne({ matchId });
+    const { match: doc, rateLimited, retryInSec, error: syncError } = await syncMatchDetails(matchId, {
+      needSquad: true,
+      needScorecard: true,
+    });
     if (!doc) {
       return res.status(404).json({ error: 'Match not found.' });
     }
-    return res.status(200).json({ match: serializeMatch(doc) });
+    return res.status(200).json({
+      match: serializeMatch(doc),
+      rateLimited: Boolean(rateLimited),
+      retryInSec: retryInSec || 0,
+      syncError: syncError || '',
+    });
   } catch (err) {
     return next(err);
   }
@@ -163,7 +199,10 @@ export const getMatchScorecard = async (req, res, next) => {
       return res.status(503).json({ error: 'MongoDB is not connected.' });
     }
     const matchId = req.params.id?.trim();
-    const doc = await Match.findOne({ matchId });
+    const { match: doc, rateLimited, retryInSec, error: syncError } = await syncMatchDetails(matchId, {
+      needSquad: false,
+      needScorecard: true,
+    });
     if (!doc) {
       return res.status(404).json({ error: 'Match not found.' });
     }
@@ -181,8 +220,54 @@ export const getMatchScorecard = async (req, res, next) => {
       noBalls: m.noBalls,
       firstInningsSummary: m.firstInningsSummary,
       inningsSummaries: doc.inningsSummaries || [],
+      scorecardInnings: doc.scorecardInnings || [],
       batting: m.allBatters,
       bowling: m.allBowlers,
+      activeBatters: m.activeBatters,
+      activeBowler: m.activeBowler,
+      squads: doc.squads || [],
+      scorecardSyncedAt: doc.scorecardSyncedAt || null,
+      rateLimited: Boolean(rateLimited),
+      retryInSec: retryInSec || 0,
+      syncError: syncError || '',
+    });
+  } catch (err) {
+    return next(err);
+  }
+};
+
+/**
+ * GET /api/matches/:id/squad
+ */
+export const getMatchSquad = async (req, res, next) => {
+  try {
+    if (!isDbConnected()) {
+      return res.status(503).json({ error: 'MongoDB is not connected.', squads: [] });
+    }
+    const matchId = req.params.id?.trim();
+    const { match: doc, rateLimited, retryInSec, error: syncError } = await syncMatchDetails(matchId, {
+      needSquad: true,
+      needScorecard: true,
+    });
+    if (!doc) {
+      return res.status(404).json({ error: 'Match not found.' });
+    }
+    const m = serializeMatch(doc);
+    const rl = getRateLimitInfo();
+    return res.status(200).json({
+      matchId: m.matchId,
+      isDemo: m.isDemo,
+      squads: doc.squads || [],
+      scorecardInnings: doc.scorecardInnings || [],
+      activeBatters: m.activeBatters,
+      activeBowler: m.activeBowler,
+      allBatters: m.allBatters,
+      allBowlers: m.allBowlers,
+      squadsSyncedAt: doc.squadsSyncedAt || null,
+      scorecardSyncedAt: doc.scorecardSyncedAt || null,
+      rateLimited: Boolean(rateLimited || rl.rateLimited),
+      retryInSec: retryInSec || rl.retryInSec || 0,
+      syncError: syncError || '',
     });
   } catch (err) {
     return next(err);
@@ -251,6 +336,16 @@ export const getMatchBalls = async (req, res, next) => {
     return res.status(200).json({
       balls: docs.map((doc) => doc.toEventJSON()),
     });
+  } catch (err) {
+    return next(err);
+  }
+};
+
+export const lookupPlayerPhotos = async (req, res, next) => {
+  try {
+    const names = Array.isArray(req.body?.names) ? req.body.names : [];
+    const photos = await resolvePlayerPhotos(names);
+    return res.status(200).json({ photos });
   } catch (err) {
     return next(err);
   }

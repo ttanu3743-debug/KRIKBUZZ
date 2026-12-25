@@ -1,3 +1,5 @@
+import { useState } from 'react';
+
 export function BallBadge({ label, kind, size = 'md' }) {
   const sizeClass =
     size === 'sm'
@@ -60,5 +62,35 @@ export function TeamEmblem({ code, size = 'md', className = '' }) {
     >
       {code}
     </div>
+  );
+}
+
+export function TeamLogo({ team, size = 'md', className = '' }) {
+  const [imgFailed, setImgFailed] = useState(false);
+  const code = team?.code || 'T';
+  const sizeClass =
+    size === 'sm'
+      ? 'h-6 w-6'
+      : size === 'lg'
+        ? 'h-10 w-10 sm:h-11 sm:w-11'
+        : 'h-9 w-9';
+
+  if (team?.logoUrl && !imgFailed) {
+    return (
+      <img
+        src={team.logoUrl}
+        alt={team.name || code}
+        onError={() => setImgFailed(true)}
+        className={`shrink-0 rounded-full border border-navy-700 bg-navy-800 object-cover ${sizeClass} ${className}`}
+      />
+    );
+  }
+
+  return (
+    <TeamEmblem
+      code={code}
+      size={size}
+      className={`${size === 'sm' ? '!h-6 !w-6 !text-[9px]' : ''} ${className}`}
+    />
   );
 }

@@ -53,10 +53,10 @@ export default function NotificationBell({
         aria-label={`Match alerts${unreadCount > 0 ? `, ${unreadCount} unread` : ''}`}
         aria-expanded={open}
         aria-haspopup="true"
-        className={`relative inline-flex h-8 w-8 items-center justify-center rounded-md border transition-colors ${
+        className={`relative inline-flex h-9 w-9 items-center justify-center rounded-xl border transition-colors ${
           open
-            ? 'border-navy-600 bg-navy-800 text-white'
-            : 'border-navy-750 bg-navy-900 text-slate-300 hover:border-navy-600 hover:text-white'
+            ? 'border-navy-600 bg-navy-850 text-ink'
+            : 'border-navy-750 bg-navy-900 text-[#3f5248] hover:border-navy-600 hover:text-live-500 dark:text-[#b7c9be]'
         }`}
       >
         <Bell className="h-4 w-4" />
@@ -71,7 +71,7 @@ export default function NotificationBell({
         <div
           role="dialog"
           aria-label="Live match notifications"
-          className="fixed left-3 right-3 top-14 z-50 overflow-hidden rounded-xl border border-navy-700 bg-navy-900 shadow-2xl shadow-black/60 sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:w-80"
+          className="fixed left-3 right-3 top-13 z-50 overflow-hidden rounded-md border border-navy-700 bg-navy-900 shadow-2xl shadow-black/70 sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:w-80"
         >
           <div className="flex items-center justify-between gap-2 border-b border-navy-800 px-4 py-2.5">
             <h3 className="text-sm font-bold text-white">Alerts</h3>

@@ -1,87 +1,73 @@
 import { useAuth } from '../context/AuthContext.jsx';
 
-const getInitials = (name = 'Fan') =>
-  name
-    .split(/\s+/)
-    .map((w) => w[0])
-    .join('')
-    .slice(0, 2)
-    .toUpperCase();
-
 export default function LeaderboardPanel({ entries = [], isLive = false }) {
   const { user } = useAuth();
 
   return (
     <section
       aria-label="Prediction leaderboard"
-      className="overflow-hidden rounded-xl border border-navy-750 bg-navy-900"
+      className="border-t border-navy-750 pt-5"
     >
-      <div className="flex items-center justify-between border-b border-navy-800 px-4 py-2.5">
-        <h2 className="text-xs font-bold uppercase tracking-wider text-slate-200">
-          Leaderboard
+      <div className="mb-2.5 flex items-baseline justify-between">
+        <h2 className="font-display text-sm font-bold uppercase tracking-[0.1em] text-[#edece6]">
+          Standings
         </h2>
-        <span className="text-[11px] text-slate-500">
-          {isLive ? 'Points' : 'Live'}
+        <span className="font-stat text-[10px] uppercase tracking-wider text-[#6b7475]">
+          {isLive ? 'pts' : 'match'}
         </span>
       </div>
 
       {entries.length === 0 ? (
-        <div className="px-4 py-6 text-center">
-          <p className="text-xs font-medium text-slate-300">No scores yet</p>
-          <p className="mt-1 text-[11px] text-slate-500">
-            Make a pick above to get on the board.
-          </p>
-        </div>
+        <p className="border border-dashed border-navy-750 px-3 py-4 text-center text-[11px] text-[#6b7475]">
+          No picks settled yet — lock a winner above to appear here.
+        </p>
       ) : (
-        <div className="divide-y divide-navy-800">
-          {entries.map((entry) => {
-            const isMe = user && entry.userId === user.id;
-            return (
-              <div
-                key={entry.userId || entry.name}
-                className={`flex items-center gap-3 px-4 py-2.5 ${
-                  isMe ? 'bg-navy-850' : ''
-                }`}
-              >
-                <span
-                  className={`tabular-nums w-5 text-center text-xs font-bold ${
-                    entry.rank === 1
-                      ? 'text-amber-glow'
-                      : entry.rank === 2
-                        ? 'text-slate-300'
-                        : entry.rank === 3
-                          ? 'text-coral-500'
-                          : 'text-slate-500'
-                  }`}
-                >
-                  {entry.rank}
-                </span>
-
-                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-navy-750 text-[10px] font-bold text-slate-200">
-                  {getInitials(entry.name)}
-                </span>
-
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-[13px] font-medium text-slate-100">
+        <table className="w-full text-left text-xs">
+          <thead>
+            <tr className="border-b border-navy-800 text-[10px] font-medium uppercase tracking-wider text-[#6b7475]">
+              <th className="w-7 pb-1.5">#</th>
+              <th className="pb-1.5">Reader</th>
+              <th className="pb-1.5 text-right">Hit</th>
+              <th className="pb-1.5 text-right">Pts</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-navy-800/80">
+            {entries.map((entry) => {
+              const isMe = user && entry.userId === user.id;
+              return (
+                <tr key={entry.userId || entry.name} className={isMe ? 'bg-navy-900' : ''}>
+                  <td
+                    className={`font-stat py-2 text-[11px] font-semibold ${
+                      entry.rank === 1
+                        ? 'text-amber-glow'
+                        : entry.rank === 2
+                          ? 'text-[#c6cccc]'
+                          : entry.rank === 3
+                            ? 'text-coral-500'
+                            : 'text-[#6b7475]'
+                    }`}
+                  >
+                    {entry.rank}
+                  </td>
+                  <td className="max-w-[140px] truncate py-2 pr-2 font-medium text-[#edece6]">
                     {entry.name}
                     {isMe && (
-                      <span className="ml-1.5 text-[11px] font-semibold text-live-400">
-                        You
+                      <span className="ml-1.5 text-[10px] font-semibold text-live-400">
+                        (you)
                       </span>
                     )}
-                  </p>
-                  <p className="tabular-nums text-[11px] text-slate-500">
-                    {entry.correct ?? 0}/{entry.settled ?? 0} right
-                  </p>
-                </div>
-
-                <span className="tabular-nums text-sm font-bold text-white">
-                  {entry.points}
-                </span>
-              </div>
-            );
-          })}
-        </div>
+                  </td>
+                  <td className="font-stat py-2 text-right text-[11px] text-[#8b9494]">
+                    {entry.correct ?? 0}/{entry.settled ?? 0}
+                  </td>
+                  <td className="font-stat py-2 text-right font-semibold text-[#f4f3ee]">
+                    {entry.points}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
       )}
     </section>
   );

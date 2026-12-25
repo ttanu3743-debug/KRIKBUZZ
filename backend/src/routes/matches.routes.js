@@ -9,7 +9,9 @@ import {
   getMatchById,
   getMatchCommentary,
   getMatchScorecard,
+  getMatchSquad,
   listMatches,
+  lookupPlayerPhotos,
   triggerMatchSync,
   triggerSimulation,
 } from '../controllers/matches.controller.js';
@@ -24,9 +26,11 @@ const router = Router();
 
 router.get('/', listMatches);
 router.post('/sync', requireAuth, requireAdmin, triggerMatchSync);
+router.post('/player-photos', lookupPlayerPhotos);
 
 router.get('/:id', getMatchById);
 router.get('/:id/scorecard', getMatchScorecard);
+router.get('/:id/squad', getMatchSquad);
 router.get('/:id/commentary', getMatchCommentary);
 router.get('/:id/balls', getMatchBalls);
 router.post('/:id/simulate', requireAuth, requireAdmin, triggerSimulation);

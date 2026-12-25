@@ -11,6 +11,7 @@ import {
   broadcastBallEvent,
   broadcastCommentaryUpdate,
 } from '../socket/index.js';
+import { classifyMatchCategory } from '../utils/matchCategory.js';
 
 const TEAMS = {
   IND: {
@@ -223,9 +224,27 @@ const ensureDemoUpcomingFixtures = async () => {
   }
 };
 
+const parseOversToBalls = (oversStr) => {
+  const parts = String(oversStr || '0').split('.');
+  const full = Number.parseInt(parts[0], 10) || 0;
+  const rem = Number.parseInt(parts[1] || '0', 10) || 0;
+  return full * 6 + Math.min(5, Math.max(0, rem));
+};
+
 export const serializeMatch = (match) => {
   const maxBalls = match.maxOvers * 6;
-  const ballsRemaining = Math.max(0, maxBalls - match.legalBalls);
+  const isDemo = Boolean(
+    match.isDemo || match.source === 'demo' || match.matchId.startsWith('demo')
+  );
+  const derivedBalls =
+    match.legalBalls > 0 ? match.legalBalls : parseOversToBalls(match.overs);
+  const computedRunRate =
+    match.runRate > 0
+      ? match.runRate
+      : !isDemo && derivedBalls > 0
+        ? computeRunRate(match.runs || 0, derivedBalls)
+        : 0;
+  const ballsRemaining = Math.max(0, maxBalls - derivedBalls);
   const runsRequired =
     match.innings === 2 && match.target ? Math.max(0, match.target - match.runs) : null;
   const reqRunRate =
@@ -233,15 +252,26 @@ export const serializeMatch = (match) => {
       ? Number(((runsRequired * 6) / ballsRemaining).toFixed(2))
       : 0;
 
+  const inningsMismatch = (() => {
+    if (isDemo) return false;
+    const scInns = Array.isArray(match.scorecardInnings) ? match.scorecardInnings : [];
+    if (scInns.length === 0) return false;
+    const latestInnName = String(scInns[scInns.length - 1]?.inning || '').trim().toLowerCase();
+    const batName = String(match.battingTeam?.name || '').trim().toLowerCase();
+    if (!latestInnName || !batName) return false;
+    return !latestInnName.includes(batName);
+  })();
+
   return {
     id: match.matchId,
     matchId: match.matchId,
-    isDemo: Boolean(match.isDemo || match.source === 'demo' || match.matchId.startsWith('demo')),
+    isDemo,
     source: match.source || 'demo',
     title:
       match.title ||
       `${match.battingTeam?.code || 'T1'} vs ${match.bowlingTeam?.code || 'T2'}`,
     tournament: match.tournament || 'T20 Showcase',
+    category: isDemo ? 'demo' : classifyMatchCategory(match),
     format: match.format || 'T20',
     series: match.series,
     venue: match.venue,
@@ -249,6 +279,7 @@ export const serializeMatch = (match) => {
     statusText: match.statusText || match.lastResult || '',
     startTime: match.startTime || match.createdAt || null,
     completedAt: match.completedAt || null,
+    rawSyncedAt: match.rawSyncedAt || null,
     year: match.year || new Date().getFullYear(),
     winnerTeam: match.winnerTeam || '',
     winMargin: match.winMargin || '',
@@ -265,28 +296,43 @@ export const serializeMatch = (match) => {
     wickets: match.wickets,
     legalBalls: match.legalBalls,
     overs: match.overs,
-    runRate: match.runRate,
+    runRate: computedRunRate,
     extras: match.extras,
     wides: match.wides,
     noBalls: match.noBalls,
     lastSeq: match.lastSeq,
-    firstInningsSummary: match.firstInningsSummary?.code
-      ? match.firstInningsSummary
-      : null,
+    firstInningsSummary:
+      match.firstInningsSummary?.code ||
+      match.firstInningsSummary?.runs > 0 ||
+      match.firstInningsSummary?.wickets > 0
+        ? match.firstInningsSummary
+        : null,
+    inningsSummaries: Array.isArray(match.inningsSummaries)
+      ? match.inningsSummaries
+      : [],
+    squads: Array.isArray(match.squads) ? match.squads : [],
+    scorecardInnings: Array.isArray(match.scorecardInnings)
+      ? match.scorecardInnings
+      : [],
+    squadsSyncedAt: match.squadsSyncedAt || null,
+    scorecardSyncedAt: match.scorecardSyncedAt || null,
+    recentUpdates: Array.isArray(match.recentUpdates) ? match.recentUpdates : [],
     lastResult: match.lastResult || '',
     partnership: {
       runs: match.partnershipRuns || 0,
       balls: match.partnershipBalls || 0,
     },
-    activeBatters: (match.activeBatters || []).map((b) => ({
-      name: b.name,
-      runs: b.runs,
-      balls: b.balls,
-      fours: b.fours,
-      sixes: b.sixes,
-      onStrike: b.onStrike,
-      sr: b.balls > 0 ? Number(((b.runs * 100) / b.balls).toFixed(1)) : 0,
-    })),
+    activeBatters: inningsMismatch
+      ? []
+      : (match.activeBatters || []).map((b) => ({
+          name: b.name,
+          runs: b.runs,
+          balls: b.balls,
+          fours: b.fours,
+          sixes: b.sixes,
+          onStrike: b.onStrike,
+          sr: b.balls > 0 ? Number(((b.runs * 100) / b.balls).toFixed(1)) : 0,
+        })),
     allBatters: (match.allBatters || []).map((b) => ({
       name: b.name,
       runs: b.runs,
@@ -310,13 +356,9 @@ export const serializeMatch = (match) => {
           : 0,
     })),
     activeBowler: (() => {
-      const bw = match.allBowlers?.[match.currentBowlerIdx] || {
-        name: 'Bowler',
-        legalBalls: 0,
-        maidens: 0,
-        runs: 0,
-        wickets: 0,
-      };
+      if (inningsMismatch || match.currentBowlerIdx < 0) return null;
+      const bw = match.allBowlers?.[match.currentBowlerIdx];
+      if (!bw || !bw.name) return null;
       return {
         name: bw.name,
         overs: formatOvers(bw.legalBalls),

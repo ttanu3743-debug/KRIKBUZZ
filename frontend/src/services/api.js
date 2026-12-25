@@ -59,9 +59,13 @@ export async function apiRequest(path, options = {}) {
     : await response.text();
 
   if (!response.ok) {
+    const fallbackMessage =
+      response.status === 500 && typeof data !== 'object'
+        ? 'Backend server is restarting or temporarily unreachable. Please retry in a few seconds.'
+        : `Request failed with status ${response.status}`;
     const message =
       (typeof data === 'object' && data !== null && data.error) ||
-      `Request failed with status ${response.status}`;
+      fallbackMessage;
     const error = new Error(message);
     error.status = response.status;
     error.data = data;
@@ -128,6 +132,17 @@ export async function fetchMatchById(matchId) {
 
 export async function fetchMatchScorecard(matchId) {
   return apiRequest(`/api/matches/${encodeURIComponent(matchId)}/scorecard`);
+}
+
+export async function fetchMatchSquad(matchId) {
+  return apiRequest(`/api/matches/${encodeURIComponent(matchId)}/squad`);
+}
+
+export async function fetchPlayerPhotos(names = []) {
+  return apiRequest('/api/matches/player-photos', {
+    method: 'POST',
+    body: JSON.stringify({ names }),
+  });
 }
 
 export async function fetchMatchCommentary(matchId) {
