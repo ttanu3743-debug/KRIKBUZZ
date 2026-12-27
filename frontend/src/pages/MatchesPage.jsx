@@ -191,7 +191,7 @@ let cachedOverviewMatches = [];
 let cachedOverviewCounts = null;
 let cachedAvailableCountries = [];
 let cachedProviderConfigured = false;
-const cachedScheduleByKey = new Map();
+let cachedIsFullList = false;
 
 export default function MatchesPage() {
   const { categorySlug } = useParams();
@@ -211,10 +211,6 @@ export default function MatchesPage() {
   const [format, setFormat] = useState('ALL');
   const [country, setCountry] = useState('');
   const [search, setSearch] = useState('');
-  const [matches, setMatches] = useState(() => {
-    const key = `${category}|${activeTab}|${format}|${country}|${search}`;
-    return cachedScheduleByKey.get(key) || [];
-  });
   const [allOverviewMatches, setAllOverviewMatches] = useState(() => cachedOverviewMatches);
   const [overviewLoading, setOverviewLoading] = useState(() => cachedOverviewMatches.length === 0);
   const [counts, setCounts] = useState(
@@ -228,10 +224,7 @@ export default function MatchesPage() {
   );
   const [availableCountries, setAvailableCountries] = useState(() => cachedAvailableCountries);
   const [providerConfigured, setProviderConfigured] = useState(() => cachedProviderConfigured);
-  const [loading, setLoading] = useState(() => {
-    const key = `${category}|${activeTab}|${format}|${country}|${search}`;
-    return !cachedScheduleByKey.has(key);
-  });
+  const [loading, setLoading] = useState(() => !cachedIsFullList && cachedOverviewMatches.length === 0);
   const [error, setError] = useState('');
   const [nowMs, setNowMs] = useState(() => Date.now());
 
@@ -240,85 +233,37 @@ export default function MatchesPage() {
     return () => clearInterval(id);
   }, []);
 
+  // Single lightweight fetch loads all real matches once; switching categories,
+  // status tabs, format, team, and search then filters instantaneously in memory (0ms).
   useEffect(() => {
     let active = true;
-    Promise.all([
-      fetchMatches({ status: 'live', limit: 25 }),
-      fetchMatches({ status: 'upcoming', limit: 60 }),
-      fetchMatches({ status: 'completed', limit: 25 }),
-    ])
-      .then(([liveResp, upResp, doneResp]) => {
+    const loadAllOnce = async () => {
+      if (cachedOverviewMatches.length === 0) {
+        setOverviewLoading(true);
+        setLoading(true);
+      }
+      setError('');
+      try {
+        const { data } = await fetchMatches({ limit: 250 });
         if (!active) return;
-        const merged = new Map();
-        for (const r of [liveResp, upResp, doneResp]) {
-          for (const m of r?.data?.matches || []) {
-            if (m?.matchId) merged.set(m.matchId, m);
-          }
-        }
-        const list = [...merged.values()].sort((a, b) => {
+        const list = Array.isArray(data?.matches) ? data.matches : [];
+        const sorted = [...list].sort((a, b) => {
+          if (a.status === 'live' && b.status !== 'live') return -1;
+          if (b.status === 'live' && a.status !== 'live') return 1;
           if (a.status === 'upcoming' && b.status === 'upcoming') {
             return new Date(a.startTime || 0).getTime() - new Date(b.startTime || 0).getTime();
           }
+          if (a.status === 'completed' && b.status === 'completed') {
+            return (
+              new Date(b.completedAt || b.updatedAt || 0).getTime() -
+              new Date(a.completedAt || a.updatedAt || 0).getTime()
+            );
+          }
           return 0;
         });
-        setAllOverviewMatches(list);
-        cachedOverviewMatches = list;
-        const nextCounts = upResp?.data?.counts || liveResp?.data?.counts || doneResp?.data?.counts;
-        if (nextCounts) {
-          setCounts(nextCounts);
-          cachedOverviewCounts = nextCounts;
-        }
-      })
-      .catch(() => { })
-      .finally(() => {
-        if (active) setOverviewLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  useEffect(() => {
-    let active = true;
-    const key = `${category}|${activeTab}|${format}|${country}|${search}`;
-    const cachedList = cachedScheduleByKey.get(key);
-    if (cachedList) {
-      setMatches(cachedList);
-      setLoading(false);
-    } else if (!search && !country && cachedOverviewMatches.length > 0) {
-      // Instant client-side preview while fresh server list arrives in the background
-      const instant = cachedOverviewMatches.filter((m) => {
-        if (m.category !== category || m.status !== activeTab) return false;
-        if (format !== 'ALL' && m.format !== format) return false;
-        return true;
-      });
-      if (instant.length > 0) {
-        setMatches(instant);
-        setLoading(false);
-      } else {
-        setLoading(true);
-      }
-    } else {
-      setLoading(true);
-    }
-
-    const load = async () => {
-      setError('');
-      try {
-        const params = {
-          category,
-          status: activeTab,
-          limit: 100,
-        };
-        if (format !== 'ALL') params.format = format;
-        if (country.trim()) params.country = country.trim();
-        if (search.trim()) params.q = search.trim();
-
-        const { data } = await fetchMatches(params);
-        if (!active) return;
-        const nextList = Array.isArray(data?.matches) ? data.matches : [];
-        cachedScheduleByKey.set(key, nextList);
-        setMatches(nextList);
+        setAllOverviewMatches(sorted);
+        cachedOverviewMatches = sorted;
+        cachedIsFullList = true;
         if (data?.counts) {
           setCounts(data.counts);
           cachedOverviewCounts = data.counts;
@@ -334,28 +279,31 @@ export default function MatchesPage() {
         if (!active) return;
         setError(err.message || 'Unable to load matches.');
       } finally {
-        if (active) setLoading(false);
+        if (active) {
+          setOverviewLoading(false);
+          setLoading(false);
+        }
       }
     };
-
-    const debounce = setTimeout(load, search || country ? 250 : 0);
+    loadAllOnce();
     return () => {
       active = false;
-      clearTimeout(debounce);
     };
-  }, [category, activeTab, format, country, search]);
+  }, []);
 
   useEffect(() => {
     const socket = createMatchSocket('world', 0);
     const handleMatchUpdate = (payload) => {
       const updated = payload?.match || payload;
       if (!updated || !updated.matchId || updated.isDemo) return;
-      setMatches((prev) =>
-        prev.map((m) => (m.matchId === updated.matchId ? { ...m, ...updated } : m))
-      );
-      setAllOverviewMatches((prev) =>
-        prev.map((m) => (m.matchId === updated.matchId ? { ...m, ...updated } : m))
-      );
+      setAllOverviewMatches((prev) => {
+        const exists = prev.some((m) => m.matchId === updated.matchId);
+        const next = exists
+          ? prev.map((m) => (m.matchId === updated.matchId ? { ...m, ...updated } : m))
+          : [updated, ...prev];
+        cachedOverviewMatches = next;
+        return next;
+      });
     };
     socket.on('match_update', handleMatchUpdate);
     return () => {
@@ -363,6 +311,25 @@ export default function MatchesPage() {
       socket.disconnect();
     };
   }, []);
+
+  // Instant 0ms client-side filtering across category, status, format, team & search
+  const matches = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const c = country.trim().toLowerCase();
+    return allOverviewMatches.filter((m) => {
+      if (m.category !== category || m.status !== activeTab) return false;
+      if (format !== 'ALL' && m.format !== format) return false;
+      if (c) {
+        const teamBlob = `${m.battingTeam?.name || ''} ${m.battingTeam?.code || ''} ${m.bowlingTeam?.name || ''} ${m.bowlingTeam?.code || ''} ${m.venue || ''} ${m.tournament || ''} ${m.title || ''}`.toLowerCase();
+        if (!teamBlob.includes(c)) return false;
+      }
+      if (q) {
+        const blob = `${m.title || ''} ${m.tournament || ''} ${m.series || ''} ${m.venue || ''} ${m.battingTeam?.name || ''} ${m.battingTeam?.code || ''} ${m.bowlingTeam?.name || ''} ${m.bowlingTeam?.code || ''}`.toLowerCase();
+        if (!blob.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [allOverviewMatches, category, activeTab, format, country, search]);
 
   const activeCategoryCounts = counts[category] || {
     live: 0,

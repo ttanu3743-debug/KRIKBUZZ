@@ -42,6 +42,17 @@ const isStaleLiveDoc = (doc) => {
   return Boolean(syncedMs && now - syncedMs > 6 * 60 * 60_000);
 };
 
+// Short-lived in-memory caches so Schedule & Home switches respond in <5ms
+// instead of repeatedly re-scanning MongoDB Atlas on every tab/filter click.
+const LIST_CACHE_TTL_MS = 15_000;
+const responseCache = new Map();
+let summaryCache = { expiresAt: 0, counts: null, availableCountries: null };
+
+export const invalidateMatchesCache = () => {
+  responseCache.clear();
+  summaryCache = { expiresAt: 0, counts: null, availableCountries: null };
+};
+
 /**
  * GET /api/matches?status=live|upcoming|completed&format=&q=&year=&includeDemo=true&page=1&limit=30
  */
@@ -119,8 +130,17 @@ export const listMatches = async (req, res, next) => {
     }
 
     const page = Math.max(1, Number.parseInt(String(req.query.page ?? '1'), 10) || 1);
-    const limit = Math.min(100, Math.max(1, Number.parseInt(String(req.query.limit ?? '100'), 10) || 100));
+    const limit = Math.min(250, Math.max(1, Number.parseInt(String(req.query.limit ?? '100'), 10) || 100));
     const skip = (page - 1) * limit;
+
+    const cacheKey = `${status}|${format}|${category}|${query}|${country}|${Number.isNaN(yearRaw) ? '' : yearRaw}|${includeDemo}|${page}|${limit}`;
+    const nowMs = Date.now();
+    if (!remoteSearch) {
+      const cached = responseCache.get(cacheKey);
+      if (cached && cached.expiresAt > nowMs) {
+        return res.status(200).json(cached.payload);
+      }
+    }
 
     const sort =
       status === 'upcoming'
@@ -129,40 +149,58 @@ export const listMatches = async (req, res, next) => {
           ? { completedAt: -1, updatedAt: -1 }
           : { isDemo: 1, updatedAt: -1 };
 
+    const needSummary = summaryCache.expiresAt <= nowMs;
     const [allRealDocs, docs] = await Promise.all([
-      Match.find({ isDemo: false })
-        .select('status format startTime rawSyncedAt tournament series title battingTeam.name battingTeam.code bowlingTeam.name bowlingTeam.code')
-        .lean(),
+      needSummary
+        ? Match.find({ isDemo: false })
+            .select('status format startTime rawSyncedAt tournament series title battingTeam.name battingTeam.code bowlingTeam.name bowlingTeam.code')
+            .lean()
+        : Promise.resolve(null),
       Match.find(filter)
         .select('-squads -scorecardInnings -allBatters -allBowlers -recentUpdates')
         .sort(sort)
         .lean(),
     ]);
 
-    // Derive distinct team names in memory from allRealDocs (saves 2 MongoDB round-trips!)
-    const teamNameSet = new Set();
-    for (const d of allRealDocs) {
-      if (d.battingTeam?.name) teamNameSet.add(d.battingTeam.name.trim());
-      if (d.bowlingTeam?.name) teamNameSet.add(d.bowlingTeam.name.trim());
-    }
+    let counts = summaryCache.counts;
+    let availableCountries = summaryCache.availableCountries;
 
-    // Compute accurate counts across the 3 categories & 3 statuses (excluding stale stuck-live matches)
-    const counts = {
-      total: { live: 0, upcoming: 0, completed: 0, all: 0 },
-      india_state: { live: 0, upcoming: 0, completed: 0, all: 0 },
-      india_intl: { live: 0, upcoming: 0, completed: 0, all: 0 },
-      international: { live: 0, upcoming: 0, completed: 0, all: 0 },
-    };
-    for (const d of allRealDocs) {
-      if (d.status === 'upcoming' && !isValidUpcomingDoc(d)) continue;
-      const cat = classifyMatchCategory(d);
-      const effectiveStatus = isStaleLiveDoc(d) ? 'completed' : d.status;
-      if (counts[cat] && ['live', 'upcoming', 'completed'].includes(effectiveStatus)) {
-        counts[cat][effectiveStatus] += 1;
-        counts[cat].all += 1;
-        counts.total[effectiveStatus] += 1;
-        counts.total.all += 1;
+    if (needSummary && allRealDocs) {
+      // Derive distinct team names in memory from allRealDocs (saves 2 MongoDB round-trips!)
+      const teamNameSet = new Set();
+      for (const d of allRealDocs) {
+        if (d.battingTeam?.name) teamNameSet.add(d.battingTeam.name.trim());
+        if (d.bowlingTeam?.name) teamNameSet.add(d.bowlingTeam.name.trim());
       }
+
+      // Compute accurate counts across the 3 categories & 3 statuses (excluding stale stuck-live matches)
+      counts = {
+        total: { live: 0, upcoming: 0, completed: 0, all: 0 },
+        india_state: { live: 0, upcoming: 0, completed: 0, all: 0 },
+        india_intl: { live: 0, upcoming: 0, completed: 0, all: 0 },
+        international: { live: 0, upcoming: 0, completed: 0, all: 0 },
+      };
+      for (const d of allRealDocs) {
+        if (d.status === 'upcoming' && !isValidUpcomingDoc(d)) continue;
+        const cat = classifyMatchCategory(d);
+        const effectiveStatus = isStaleLiveDoc(d) ? 'completed' : d.status;
+        if (counts[cat] && ['live', 'upcoming', 'completed'].includes(effectiveStatus)) {
+          counts[cat][effectiveStatus] += 1;
+          counts[cat].all += 1;
+          counts.total[effectiveStatus] += 1;
+          counts.total.all += 1;
+        }
+      }
+
+      availableCountries = [...teamNameSet]
+        .filter((n) => n && n.toLowerCase() !== 'tbc' && n.toLowerCase() !== 'team a' && n.toLowerCase() !== 'team b')
+        .sort((a, b) => a.localeCompare(b));
+
+      summaryCache = {
+        expiresAt: nowMs + LIST_CACHE_TTL_MS,
+        counts,
+        availableCountries,
+      };
     }
 
     let filteredDocs = ['india_state', 'india_intl', 'international'].includes(category)
@@ -181,11 +219,7 @@ export const listMatches = async (req, res, next) => {
     const total = filteredDocs.length;
     const pagedDocs = filteredDocs.slice(skip, skip + limit);
 
-    const availableCountries = [...teamNameSet]
-      .filter((n) => n && n.toLowerCase() !== 'tbc' && n.toLowerCase() !== 'team a' && n.toLowerCase() !== 'team b')
-      .sort((a, b) => a.localeCompare(b));
-
-    return res.status(200).json({
+    const payload = {
       matches: pagedDocs.map(serializeMatch),
       counts,
       availableCountries,
@@ -196,7 +230,14 @@ export const listMatches = async (req, res, next) => {
         totalPages: Math.max(1, Math.ceil(total / limit)),
       },
       providerConfigured: isCricketApiConfigured(),
-    });
+    };
+
+    if (!remoteSearch) {
+      if (responseCache.size > 60) responseCache.clear();
+      responseCache.set(cacheKey, { expiresAt: nowMs + LIST_CACHE_TTL_MS, payload });
+    }
+
+    return res.status(200).json(payload);
   } catch (err) {
     return next(err);
   }

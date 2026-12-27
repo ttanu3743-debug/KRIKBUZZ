@@ -691,9 +691,21 @@ export default function HomePage({ onPushAlert }) {
               <Globe className="h-3.5 w-3.5" />
               Around the World
             </p>
-            <h2 className="mt-1 font-display text-2xl font-extrabold tracking-tight text-ink sm:text-3xl">
-              Match Center
-            </h2>
+            <div className="mt-1 flex flex-wrap items-center gap-2.5">
+              <h2 className="font-display text-2xl font-extrabold tracking-tight text-ink sm:text-3xl">
+                Match Center
+              </h2>
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-live-500/35 bg-live-500/10 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.12em] text-live-500 dark:text-live-400">
+                <span className="live-dot h-1.5 w-1.5 rounded-full bg-live-500" />
+                Live Matches Only
+              </span>
+            </div>
+            <p className="mt-1 text-xs text-[#61746a] dark:text-[#8ba094]">
+              Showing matches currently in play ·{' '}
+              <Link to="/matches" className="font-semibold text-live-500 hover:underline dark:text-live-400">
+                Upcoming &amp; past results
+              </Link>
+            </p>
           </div>
 
           <div className="flex items-center gap-2">
