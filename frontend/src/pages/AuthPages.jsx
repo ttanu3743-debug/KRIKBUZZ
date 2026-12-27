@@ -123,7 +123,7 @@ export function LoginPage() {
         <div>
           <label
             htmlFor="login-email"
-            className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-[#9ca3a3]"
+            className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-[#61746a] dark:text-[#9ca3a3]"
           >
             Email
           </label>
@@ -135,7 +135,7 @@ export function LoginPage() {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="you@example.com"
-            className="w-full border border-navy-700 bg-navy-950 px-3 py-2.5 text-sm text-[#edece6] placeholder-[#555f61] outline-none focus:border-live-500"
+            className="w-full rounded-xl border border-navy-700 bg-navy-950 px-3 py-2.5 text-sm text-ink placeholder-[#61746a] outline-none focus:border-live-500 dark:placeholder-[#555f61]"
           />
         </div>
 
@@ -169,7 +169,7 @@ export function LoginPage() {
               type="button"
               onClick={() => setShowPw((v) => !v)}
               aria-label={showPw ? 'Hide password' : 'Show password'}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-[#6b7475] hover:text-[#edece6]"
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-[#6b7475] hover:text-ink"
             >
               {showPw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
             </button>
@@ -179,7 +179,7 @@ export function LoginPage() {
         {error && (
           <div
             role="alert"
-            className="border-l-2 border-wicket-500 bg-navy-950 px-3 py-2 text-xs text-wicket-400"
+            className="rounded-xl border border-wicket-500/40 bg-wicket-500/10 px-3 py-2 text-xs text-wicket-400"
           >
             {error}
           </div>
@@ -188,7 +188,7 @@ export function LoginPage() {
         <button
           type="submit"
           disabled={submitting}
-          className="inline-flex w-full items-center justify-center gap-2 bg-live-500 py-2.5 text-xs font-bold uppercase tracking-[0.1em] text-[#f4f3ee] transition-colors hover:bg-live-600 disabled:opacity-60"
+          className="kb-keep-white inline-flex w-full items-center justify-center gap-2 rounded-xl bg-live-500 py-2.5 text-xs font-bold uppercase tracking-[0.1em] text-white transition-colors hover:bg-live-600 disabled:opacity-60"
         >
           {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
           Sign in
@@ -255,7 +255,7 @@ export function SignupPage() {
         <div>
           <label
             htmlFor="signup-name"
-            className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-[#9ca3a3]"
+            className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-[#61746a] dark:text-[#9ca3a3]"
           >
             Display name
           </label>
@@ -269,14 +269,14 @@ export function SignupPage() {
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="Your name"
-            className="w-full border border-navy-700 bg-navy-950 px-3 py-2.5 text-sm text-[#edece6] placeholder-[#555f61] outline-none focus:border-live-500"
+            className="w-full rounded-xl border border-navy-700 bg-navy-950 px-3 py-2.5 text-sm text-ink placeholder-[#61746a] outline-none focus:border-live-500 dark:placeholder-[#555f61]"
           />
         </div>
 
         <div>
           <label
             htmlFor="signup-email"
-            className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-[#9ca3a3]"
+            className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-[#61746a] dark:text-[#9ca3a3]"
           >
             Email
           </label>
@@ -288,14 +288,14 @@ export function SignupPage() {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="you@example.com"
-            className="w-full border border-navy-700 bg-navy-950 px-3 py-2.5 text-sm text-[#edece6] placeholder-[#555f61] outline-none focus:border-live-500"
+            className="w-full rounded-xl border border-navy-700 bg-navy-950 px-3 py-2.5 text-sm text-ink placeholder-[#61746a] outline-none focus:border-live-500 dark:placeholder-[#555f61]"
           />
         </div>
 
         <div>
           <label
             htmlFor="signup-password"
-            className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-[#9ca3a3]"
+            className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-[#61746a] dark:text-[#9ca3a3]"
           >
             Password
           </label>
@@ -309,13 +309,13 @@ export function SignupPage() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="Minimum 8 characters"
-              className="w-full border border-navy-700 bg-navy-950 px-3 py-2.5 pr-10 text-sm text-[#edece6] placeholder-[#555f61] outline-none focus:border-live-500"
+              className="w-full rounded-xl border border-navy-700 bg-navy-950 px-3 py-2.5 pr-10 text-sm text-ink placeholder-[#61746a] outline-none focus:border-live-500 dark:placeholder-[#555f61]"
             />
             <button
               type="button"
               onClick={() => setShowPw((v) => !v)}
               aria-label={showPw ? 'Hide password' : 'Show password'}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-[#6b7475] hover:text-[#edece6]"
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-[#6b7475] hover:text-ink"
             >
               {showPw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
             </button>
@@ -325,7 +325,7 @@ export function SignupPage() {
         {error && (
           <div
             role="alert"
-            className="border-l-2 border-wicket-500 bg-navy-950 px-3 py-2 text-xs text-wicket-400"
+            className="rounded-xl border border-wicket-500/40 bg-wicket-500/10 px-3 py-2 text-xs text-wicket-400"
           >
             {error}
           </div>
@@ -334,7 +334,7 @@ export function SignupPage() {
         <button
           type="submit"
           disabled={submitting}
-          className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-live-500 py-2.5 text-xs font-bold uppercase tracking-[0.1em] text-[#f4f3ee] transition-colors hover:bg-live-600 disabled:opacity-60"
+          className="kb-keep-white inline-flex w-full items-center justify-center gap-2 rounded-xl bg-live-500 py-2.5 text-xs font-bold uppercase tracking-[0.1em] text-white transition-colors hover:bg-live-600 disabled:opacity-60"
         >
           {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
           Create account
