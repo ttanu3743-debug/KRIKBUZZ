@@ -278,11 +278,11 @@ function RealSquadsView({ liveMatch, loadingDetails }) {
     const inn2 = matchData?.firstInningsSummary;
     const startLabel = matchData?.startTime
       ? new Date(matchData.startTime).toLocaleString('en-GB', {
-          day: 'numeric',
-          month: 'short',
-          hour: '2-digit',
-          minute: '2-digit',
-        })
+        day: 'numeric',
+        month: 'short',
+        hour: '2-digit',
+        minute: '2-digit',
+      })
       : '';
 
     return (
@@ -472,9 +472,8 @@ function RealSquadsView({ liveMatch, loadingDetails }) {
                 return (
                   <div
                     key={b.name}
-                    className={`flex items-center justify-between gap-2 px-3.5 py-2.5 ${
-                      isNotOut ? 'bg-live-500/5' : ''
-                    }`}
+                    className={`flex items-center justify-between gap-2 px-3.5 py-2.5 ${isNotOut ? 'bg-live-500/5' : ''
+                      }`}
                   >
                     <div className="flex min-w-0 items-center gap-2.5">
                       <PlayerAvatar
@@ -494,11 +493,10 @@ function RealSquadsView({ liveMatch, loadingDetails }) {
                     </div>
                     <div className="shrink-0 text-right">
                       <span
-                        className={`font-stat inline-block rounded px-2 py-0.5 text-[10px] font-semibold ${
-                          isNotOut
-                            ? 'border border-live-500/35 bg-live-500/15 text-live-500'
-                            : 'bg-navy-800 text-[#3f5248] dark:text-[#c6cccc]'
-                        }`}
+                        className={`font-stat inline-block rounded px-2 py-0.5 text-[10px] font-semibold ${isNotOut
+                          ? 'border border-live-500/35 bg-live-500/15 text-live-500'
+                          : 'bg-navy-800 text-[#3f5248] dark:text-[#c6cccc]'
+                          }`}
                       >
                         {b.runs}({b.balls})
                       </span>
@@ -561,11 +559,10 @@ function RealSquadsView({ liveMatch, loadingDetails }) {
                 key={team.teamName || idx}
                 type="button"
                 onClick={() => setSelectedTeamIdx(idx)}
-                className={`truncate rounded-lg border px-2 py-2 text-xs font-semibold transition-colors ${
-                  selectedTeamIdx === idx
-                    ? 'border-live-500 bg-navy-850 text-white'
-                    : 'border-navy-750 bg-navy-900 text-slate-400'
-                }`}
+                className={`truncate rounded-lg border px-2 py-2 text-xs font-semibold transition-colors ${selectedTeamIdx === idx
+                  ? 'border-live-500 bg-navy-850 text-white'
+                  : 'border-navy-750 bg-navy-900 text-slate-400'
+                  }`}
               >
                 {team.shortname || team.teamName} ({team.players?.length || 0})
               </button>
@@ -578,9 +575,8 @@ function RealSquadsView({ liveMatch, loadingDetails }) {
               return (
                 <section
                   key={team.teamName || idx}
-                  className={`flex flex-col border border-navy-750 bg-navy-900 ${
-                    isVisibleMobile ? 'block' : 'hidden md:flex'
-                  }`}
+                  className={`flex flex-col border border-navy-750 bg-navy-900 ${isVisibleMobile ? 'block' : 'hidden md:flex'
+                    }`}
                 >
                   <div className="flex items-center justify-between gap-2 border-b border-navy-800 bg-navy-850 px-4 py-2.5">
                     <div className="flex min-w-0 items-center gap-2">
@@ -607,9 +603,8 @@ function RealSquadsView({ liveMatch, loadingDetails }) {
                       return (
                         <div
                           key={player.id || `${player.name}-${pIdx}`}
-                          className={`flex items-center justify-between gap-2 px-3.5 py-2.5 ${
-                            status.isPlayingNow ? 'bg-live-500/5' : ''
-                          }`}
+                          className={`flex items-center justify-between gap-2 px-3.5 py-2.5 ${status.isPlayingNow ? 'bg-live-500/5' : ''
+                            }`}
                         >
                           <div className="flex min-w-0 items-center gap-2.5">
                             <PlayerAvatar
@@ -713,11 +708,10 @@ export default function SquadsTabView({ liveMatch, loadingDetails = false }) {
             key={code}
             type="button"
             onClick={() => setSelectedTeam(code)}
-            className={`rounded-lg border py-2 text-xs font-semibold transition-colors ${
-              selectedTeam === code
-                ? 'border-live-500 bg-navy-850 text-white'
-                : 'border-navy-750 bg-navy-900 text-slate-400'
-            }`}
+            className={`rounded-lg border py-2 text-xs font-semibold transition-colors ${selectedTeam === code
+              ? 'border-live-500 bg-navy-850 text-white'
+              : 'border-navy-750 bg-navy-900 text-slate-400'
+              }`}
           >
             {TEAMS_META[code].name} XI
           </button>
@@ -732,9 +726,8 @@ export default function SquadsTabView({ liveMatch, loadingDetails = false }) {
           return (
             <section
               key={code}
-              className={`flex flex-col border border-navy-750 bg-navy-900 ${
-                isVisibleMobile ? 'block' : 'hidden md:flex'
-              }`}
+              className={`flex flex-col border border-navy-750 bg-navy-900 ${isVisibleMobile ? 'block' : 'hidden md:flex'
+                }`}
             >
               <div className="flex items-center justify-between border-b border-navy-800 bg-navy-850 px-4 py-2.5">
                 <h2 className="text-xs font-bold uppercase tracking-wider text-white">
@@ -751,9 +744,8 @@ export default function SquadsTabView({ liveMatch, loadingDetails = false }) {
                   return (
                     <div
                       key={player.name}
-                      className={`flex items-center justify-between gap-2 px-3.5 py-2.5 ${
-                        status.isPlayingNow ? 'bg-navy-850/90' : ''
-                      }`}
+                      className={`flex items-center justify-between gap-2 px-3.5 py-2.5 ${status.isPlayingNow ? 'bg-navy-850/90' : ''
+                        }`}
                     >
                       <div className="flex min-w-0 items-center gap-2.5">
                         {player.isCaptain ? (

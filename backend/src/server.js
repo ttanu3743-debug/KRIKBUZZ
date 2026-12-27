@@ -1,6 +1,11 @@
 import http from 'node:http';
 import { createApp } from './app.js';
-import { connectDatabase, disconnectDatabase } from './config/db.js';
+import {
+  connectDatabase,
+  disconnectDatabase,
+  startMongoReconnectLoop,
+  stopMongoReconnectLoop,
+} from './config/db.js';
 import { connectPostgres, disconnectPostgres } from './config/postgres.js';
 import { env } from './config/env.js';
 import {
@@ -28,11 +33,20 @@ const start = async () => {
     connectPostgres(),
   ]);
 
-  if (mongoConnected) {
+  const startMatchServices = () => {
     if (process.env.ENABLE_DEMO_SIMULATOR !== 'false') {
       startDemoSimulator();
     }
     startCricketApiSync();
+  };
+
+  if (mongoConnected) {
+    startMatchServices();
+  } else {
+    console.warn(
+      '[MongoDB] Will retry connecting every 15s automatically once Atlas Network Access allows this IP.'
+    );
+    startMongoReconnectLoop(startMatchServices, 15_000);
   }
 
   server.on('error', (err) => {
@@ -61,6 +75,7 @@ const shutdown = (signal) => {
   console.log(`[Krikbuzz Live API] Received ${signal}. Shutting down...`);
   stopDemoSimulator();
   stopCricketApiSync();
+  stopMongoReconnectLoop();
   server.close(async () => {
     await Promise.all([disconnectDatabase(), disconnectPostgres()]);
     process.exit(0);

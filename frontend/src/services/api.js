@@ -97,6 +97,27 @@ export async function getCurrentUser() {
   return apiRequest('/api/auth/me');
 }
 
+export async function requestPasswordReset(email) {
+  return apiRequest('/api/auth/forgot-password', {
+    method: 'POST',
+    body: JSON.stringify({ email }),
+  });
+}
+
+export async function confirmPasswordReset({ token, password }) {
+  return apiRequest('/api/auth/reset-password', {
+    method: 'POST',
+    body: JSON.stringify({ token, password }),
+  });
+}
+
+export async function changePassword({ currentPassword, newPassword }) {
+  return apiRequest('/api/auth/change-password', {
+    method: 'POST',
+    body: JSON.stringify({ currentPassword, newPassword }),
+  });
+}
+
 export async function fetchChatMessages(matchId) {
   return apiRequest(`/api/matches/${encodeURIComponent(matchId)}/chat`);
 }

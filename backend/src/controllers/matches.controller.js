@@ -134,7 +134,7 @@ export const listMatches = async (req, res, next) => {
         .select('status format startTime rawSyncedAt tournament series title battingTeam.name battingTeam.code bowlingTeam.name bowlingTeam.code')
         .lean(),
       Match.find(filter)
-        .select('-squads -scorecardInnings -allBatters -allBowlers -activeBatters -recentUpdates')
+        .select('-squads -scorecardInnings -allBatters -allBowlers -recentUpdates')
         .sort(sort)
         .lean(),
     ]);

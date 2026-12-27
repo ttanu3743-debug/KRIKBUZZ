@@ -71,15 +71,21 @@ function useActiveRealMatch() {
     const load = async () => {
       if (cachedSectionMatches.length === 0) setLoading(true);
       try {
-        // Same live + upcoming query & sort as HomePage so Home, Predict, Ranks, Chat & Ask stay in sync
-        const [{ data: liveResp }, { data: upcomingResp }] = await Promise.all([
+        // Always fetch the live DEMO match (IND vs AUS) too so every feature can be tested
+        // on Predict, Ranks, Fan Chat & Ask AI even alongside real live matches.
+        const [{ data: liveResp }, { data: upcomingResp }, demoResp] = await Promise.all([
           fetchMatches({ status: 'live', limit: 25 }),
           fetchMatches({ status: 'upcoming', limit: 60 }),
+          fetchMatchById('demo').catch(() => ({ data: null })),
         ]);
         if (!active) return;
         const liveList = Array.isArray(liveResp?.matches) ? liveResp.matches : [];
         const upcomingList = Array.isArray(upcomingResp?.matches) ? upcomingResp.matches : [];
+        const demoMatch = demoResp?.data?.match
+          ? { ...demoResp.data.match, isDemo: true, status: 'live' }
+          : null;
         const merged = new Map();
+        if (demoMatch) merged.set(demoMatch.matchId, demoMatch);
         for (const m of [...liveList, ...upcomingList]) {
           if (m?.matchId) merged.set(m.matchId, m);
         }
@@ -159,7 +165,7 @@ function StandalonePageShell({ icon: Icon, kicker, title, subtitle, matches, sel
           >
             {matches.map((m) => (
               <option key={m.matchId} value={m.matchId}>
-                [{m.status.toUpperCase()}] {m.battingTeam?.name} vs {m.bowlingTeam?.name}
+                [{m.isDemo ? 'DEMO LIVE' : m.status.toUpperCase()}] {m.battingTeam?.name} vs {m.bowlingTeam?.name}
               </option>
             ))}
           </select>
@@ -392,7 +398,7 @@ export function LeaderboardPage() {
           >
             {matches.map((m) => (
               <option key={m.matchId} value={m.matchId}>
-                [{m.status.toUpperCase()}] {m.battingTeam?.name} vs {m.bowlingTeam?.name}
+                [{m.isDemo ? 'DEMO LIVE' : m.status.toUpperCase()}] {m.battingTeam?.name} vs {m.bowlingTeam?.name}
               </option>
             ))}
           </select>

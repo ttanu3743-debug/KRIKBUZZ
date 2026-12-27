@@ -26,6 +26,7 @@ const TABS = [
   { id: 'squads', label: 'Players' },
   { id: 'scorecard', label: 'Scorecard' },
   { id: 'fielding', label: 'Fielding' },
+  { id: 'simulator', label: 'Simulator' },
 ];
 
 const parseChaseEquation = (statusText = '', currentRuns = 0) => {
@@ -110,18 +111,18 @@ const buildRealViewModel = (realMatch, storedBalls = []) => {
   const thisOver =
     currentOverBalls.length > 0
       ? {
-          number: currentOverNum + 1,
-          slots: Array.from({ length: 6 }, (_, i) => {
-            const b = currentOverBalls[i];
-            return b ? { label: b.outcome, kind: inferBallKind(b.outcome) } : null;
-          }),
-        }
+        number: currentOverNum + 1,
+        slots: Array.from({ length: 6 }, (_, i) => {
+          const b = currentOverBalls[i];
+          return b ? { label: b.outcome, kind: inferBallKind(b.outcome) } : null;
+        }),
+      }
       : null;
   const lastEvent = latestBall
     ? {
-        title: latestBall.outcome === 'W' ? 'WICKET!' : latestBall.outcome === '6' ? 'SIX!' : latestBall.outcome === '4' ? 'FOUR!' : `${latestBall.outcome}`,
-        subtitle: latestBall.commentary || `${latestBall.bowler} to ${latestBall.batter}`,
-      }
+      title: latestBall.outcome === 'W' ? 'WICKET!' : latestBall.outcome === '6' ? 'SIX!' : latestBall.outcome === '4' ? 'FOUR!' : `${latestBall.outcome}`,
+      subtitle: latestBall.commentary || `${latestBall.bowler} to ${latestBall.batter}`,
+    }
     : null;
 
   const matchView = {
@@ -293,24 +294,22 @@ export default function HomePage({ onPushAlert }) {
         const upcomingList = (Array.isArray(upcomingResp?.matches) ? upcomingResp.matches : []).filter(isNamed);
         const now = Date.now();
 
-        // If no real live match is active right now, show the live DEMO match (IND vs AUS)
-        // clearly badged as DEMO so every live feature (ball stream, AI, chat, predictions) works 24/7.
-        let demoFallback = null;
-        if (liveList.length === 0) {
-          try {
-            const { data: demoData } = await fetchMatchById('demo');
-            if (demoData?.match) {
-              demoFallback = { ...demoData.match, isDemo: true, status: 'live' };
-            }
-          } catch {
-            // Demo unavailable — fall back cleanly to upcoming real matches
+        // Always include the live DEMO match (IND vs AUS) clearly badged as DEMO
+        // so every live feature works 24/7 right alongside real live matches.
+        let demoMatch = null;
+        try {
+          const { data: demoData } = await fetchMatchById('demo');
+          if (demoData?.match) {
+            demoMatch = { ...demoData.match, isDemo: true, status: 'live' };
           }
+        } catch {
+          // Demo unavailable — continue cleanly with real matches
         }
 
         const catRank = (c) => (c === 'india_intl' ? 0 : c === 'international' ? 1 : 2);
         const mergedMap = new Map();
-        if (demoFallback) {
-          mergedMap.set(demoFallback.matchId, demoFallback);
+        if (demoMatch) {
+          mergedMap.set(demoMatch.matchId, demoMatch);
         }
         for (const m of [...liveList, ...upcomingList]) {
           if (m?.matchId) mergedMap.set(m.matchId, m);
@@ -345,7 +344,7 @@ export default function HomePage({ onPushAlert }) {
             ? urlMatchId
             : prev && list.some((m) => m.matchId === prev)
               ? prev
-              : liveList[0]?.matchId || demoFallback?.matchId || list[0]?.matchId || '';
+              : liveList[0]?.matchId || demoMatch?.matchId || list[0]?.matchId || '';
           cachedHomeSelectedId = nextId;
           return nextId;
         });
@@ -473,19 +472,18 @@ export default function HomePage({ onPushAlert }) {
       const isNowLive = updated.status === 'live';
 
       setRealMatches((prev) => {
-        const filtered =
-          isNowLive && urlMatchId !== 'demo'
-            ? prev.filter((m) => !m.isDemo)
-            : prev;
-        const exists = filtered.some((m) => m.matchId === updated.matchId);
+        const exists = prev.some((m) => m.matchId === updated.matchId);
         const nextList = exists
-          ? filtered.map((m) =>
-              m.matchId === updated.matchId ? { ...m, ...updated } : m
-            )
-          : [updated, ...filtered];
+          ? prev.map((m) =>
+            m.matchId === updated.matchId ? { ...m, ...updated } : m
+          )
+          : [updated, ...prev];
         return [...nextList].sort((a, b) => {
           if (a.status === 'live' && b.status !== 'live') return -1;
           if (b.status === 'live' && a.status !== 'live') return 1;
+          if (a.status === 'live' && b.status === 'live') {
+            return Number(Boolean(a.isDemo)) - Number(Boolean(b.isDemo));
+          }
           return 0;
         });
       });
@@ -574,10 +572,10 @@ export default function HomePage({ onPushAlert }) {
         prev.map((b) =>
           b.seq === payload.seq
             ? {
-                ...b,
-                commentary: payload.commentary,
-                commentaryProvider: payload.commentaryProvider || payload.provider || 'gemini',
-              }
+              ...b,
+              commentary: payload.commentary,
+              commentaryProvider: payload.commentaryProvider || payload.provider || 'gemini',
+            }
             : b
         )
       );
@@ -654,10 +652,18 @@ export default function HomePage({ onPushAlert }) {
     return buildRealViewModel(activeMatch, storedCommentary);
   }, [activeMatch, storedCommentary]);
 
+  // Around the World shows strictly LIVE matches, with the DEMO live card placed FIRST
+  // so every live feature can be tested in 1 click without scrolling past 20+ matches.
+  const liveMatchesOnly = useMemo(() => {
+    const live = realMatches.filter((m) => m.status === 'live');
+    return [...live].sort((a, b) => Number(Boolean(b.isDemo)) - Number(Boolean(a.isDemo)));
+  }, [realMatches]);
+
   const visibleTickerMatches = useMemo(() => {
-    if (tickerCategory === 'all') return realMatches;
-    return realMatches.filter((m) => m.category === tickerCategory);
-  }, [realMatches, tickerCategory]);
+    if (tickerCategory === 'all') return liveMatchesOnly;
+    if (tickerCategory === 'demo') return liveMatchesOnly.filter((m) => m.isDemo);
+    return liveMatchesOnly.filter((m) => m.category === tickerCategory);
+  }, [liveMatchesOnly, tickerCategory]);
 
   const carouselRef = useRef(null);
   const scrollRow = (ref, dir) => {
@@ -693,18 +699,29 @@ export default function HomePage({ onPushAlert }) {
           <div className="flex items-center gap-2">
             <div className="no-scrollbar hidden items-center gap-1.5 overflow-x-auto sm:flex">
               {[
-                { id: 'all', label: `All (${realMatches.length})` },
-                { id: 'india_intl', label: `India Intl (${realMatches.filter((m) => m.category === 'india_intl').length})` },
-                { id: 'international', label: `International (${realMatches.filter((m) => m.category === 'international').length})` },
-                { id: 'india_state', label: `India State (${realMatches.filter((m) => m.category === 'india_state').length})` },
+                { id: 'all', label: `All (${liveMatchesOnly.length})` },
+                { id: 'demo', label: 'Demo Live' },
+                { id: 'india_intl', label: `India Intl (${liveMatchesOnly.filter((m) => m.category === 'india_intl').length})` },
+                { id: 'international', label: `International (${liveMatchesOnly.filter((m) => m.category === 'international').length})` },
+                { id: 'india_state', label: `India State (${liveMatchesOnly.filter((m) => m.category === 'india_state').length})` },
               ].map((opt) => (
                 <button
                   key={opt.id}
                   type="button"
-                  onClick={() => setTickerCategory(opt.id)}
+                  onClick={() => {
+                    setTickerCategory(opt.id);
+                    if (opt.id === 'demo') {
+                      const demoItem = liveMatchesOnly.find((m) => m.isDemo);
+                      if (demoItem) handleSelectMatch(demoItem.matchId);
+                    }
+                  }}
                   className={`shrink-0 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${tickerCategory === opt.id
-                    ? 'border-live-500 bg-live-500 text-white'
-                    : 'border-navy-750 bg-navy-900 text-[#3f5248] hover:border-navy-600 dark:text-[#a8b9ae]'
+                    ? opt.id === 'demo'
+                      ? 'border-amber-glow bg-amber-glow text-[#0e1111]'
+                      : 'border-live-500 bg-live-500 text-white'
+                    : opt.id === 'demo'
+                      ? 'border-amber-glow/50 bg-amber-glow/10 text-amber-glow hover:bg-amber-glow/20'
+                      : 'border-navy-750 bg-navy-900 text-[#3f5248] hover:border-navy-600 dark:text-[#a8b9ae]'
                     }`}
                 >
                   {opt.label}
@@ -733,18 +750,29 @@ export default function HomePage({ onPushAlert }) {
         {/* Mobile Category Filter Chips */}
         <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5 sm:hidden">
           {[
-            { id: 'all', label: `All (${realMatches.length})` },
-            { id: 'india_intl', label: `India Intl (${realMatches.filter((m) => m.category === 'india_intl').length})` },
-            { id: 'international', label: `International (${realMatches.filter((m) => m.category === 'international').length})` },
-            { id: 'india_state', label: `India State (${realMatches.filter((m) => m.category === 'india_state').length})` },
+            { id: 'all', label: `All (${liveMatchesOnly.length})` },
+            { id: 'demo', label: 'Demo Live' },
+            { id: 'india_intl', label: `India Intl (${liveMatchesOnly.filter((m) => m.category === 'india_intl').length})` },
+            { id: 'international', label: `International (${liveMatchesOnly.filter((m) => m.category === 'international').length})` },
+            { id: 'india_state', label: `India State (${liveMatchesOnly.filter((m) => m.category === 'india_state').length})` },
           ].map((opt) => (
             <button
               key={`mob-${opt.id}`}
               type="button"
-              onClick={() => setTickerCategory(opt.id)}
+              onClick={() => {
+                setTickerCategory(opt.id);
+                if (opt.id === 'demo') {
+                  const demoItem = liveMatchesOnly.find((m) => m.isDemo);
+                  if (demoItem) handleSelectMatch(demoItem.matchId);
+                }
+              }}
               className={`shrink-0 rounded-xl border px-3 py-1.5 text-[11px] font-semibold transition-colors ${tickerCategory === opt.id
-                ? 'border-live-500 bg-live-500 text-white'
-                : 'border-navy-750 bg-navy-900 text-[#3f5248] dark:text-[#a8b9ae]'
+                ? opt.id === 'demo'
+                  ? 'border-amber-glow bg-amber-glow text-[#0e1111]'
+                  : 'border-live-500 bg-live-500 text-white'
+                : opt.id === 'demo'
+                  ? 'border-amber-glow/50 bg-amber-glow/10 text-amber-glow'
+                  : 'border-navy-750 bg-navy-900 text-[#3f5248] dark:text-[#a8b9ae]'
                 }`}
             >
               {opt.label}
@@ -756,6 +784,15 @@ export default function HomePage({ onPushAlert }) {
           ref={carouselRef}
           className="no-scrollbar flex items-stretch gap-2.5 overflow-x-auto pb-1 sm:gap-3"
         >
+          {visibleTickerMatches.length === 0 && !loading ? (
+            <div className="w-full rounded-2xl border border-dashed border-navy-750 bg-navy-900 px-4 py-6 text-center text-xs text-[#61746a] dark:text-[#8ba094]">
+              No live matches in this category right now. View upcoming fixtures in{' '}
+              <Link to="/matches" className="font-semibold text-live-500 hover:underline">
+                Schedule
+              </Link>
+              .
+            </div>
+          ) : null}
           {visibleTickerMatches.map((m, idx) => {
             const isSelected = activeMatch?.matchId === m.matchId;
             const bat = m.battingTeam || { code: 'T1', name: 'Team 1' };
@@ -811,8 +848,17 @@ export default function HomePage({ onPushAlert }) {
                   </div>
                 </div>
 
+                {Array.isArray(m.activeBatters) && m.activeBatters.length > 0 && (
+                  <p className="mt-2.5 truncate text-[10px] font-medium text-[#3f5248] dark:text-[#b7c9be]">
+                    {m.activeBatters
+                      .slice(0, 2)
+                      .map((b) => `${b.name}${b.onStrike ? '*' : ''} ${b.runs}(${b.balls})`)
+                      .join(' · ')}
+                  </p>
+                )}
+
                 {m.statusText && (
-                  <p className="mt-3 truncate border-t border-navy-800 pt-2 text-[11px] font-medium text-live-500">
+                  <p className="mt-2.5 truncate border-t border-navy-800 pt-2 text-[11px] font-medium text-live-500">
                     {m.statusText}
                   </p>
                 )}
@@ -854,7 +900,7 @@ export default function HomePage({ onPushAlert }) {
 
       {/* Main Responsive Match Details Grid — Tabs & Equal-Height Live Rail */}
       {view && (
-        <div id="match-center-tabs" className="grid gap-6 lg:grid-cols-12 lg:items-stretch lg:gap-0">
+        <div id="match-center-tabs" className="grid gap-6 lg:grid-cols-12 lg:items-start lg:gap-0">
           {/* Left Primary Column */}
           <div className="flex min-w-0 flex-col gap-5 lg:col-span-8 lg:pr-6">
             {/* Clean broadcast pill tabs */}
@@ -885,9 +931,9 @@ export default function HomePage({ onPushAlert }) {
             </div>
 
             {/* Active Tab Panel (smooth animated transition on every tab switch) */}
-            <div key={activeTab} role="tabpanel" className="kb-tab-in min-w-0 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
+            <div key={activeTab} role="tabpanel" className="kb-tab-in min-w-0">
               {activeTab === 'live' && (
-                <div className="space-y-5 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
+                <div className="space-y-5">
                   <LiveTabView
                     match={view.matchView}
                     commentary={view.commentary}
@@ -929,6 +975,18 @@ export default function HomePage({ onPushAlert }) {
                 />
               )}
 
+              {activeTab === 'simulator' && (() => {
+                const m = String(activeMatch?.statusText || '').match(/need\s+(\d+)\s+runs?\s+in\s+(\d+)\s+balls?/i);
+                return (
+                  <ChaseCalculator
+                    initialRunsNeeded={m ? Number(m[1]) : 63}
+                    initialBallsLeft={m ? Number(m[2]) : 66}
+                    initialWicketsLeft={Math.max(1, 10 - Number(activeMatch?.wickets || 4))}
+                    matchLabel={activeMatch ? `${activeMatch.battingTeam?.name} vs ${activeMatch.bowlingTeam?.name}` : ''}
+                  />
+                );
+              })()}
+
               {activeTab === 'predictions' && (
                 <div className="animate-slide-up grid gap-4 md:grid-cols-2 lg:grid-cols-1">
                   <PredictionCard
@@ -965,7 +1023,7 @@ export default function HomePage({ onPushAlert }) {
           </div>
 
           {/* Right Elevated Card Rail (Desktop) */}
-          <aside className="hidden min-h-0 flex-col gap-4 lg:col-span-4 lg:flex">
+          <aside className="hidden flex-col gap-4 lg:col-span-4 lg:flex">
             <div className="rounded-2xl border border-navy-750 bg-navy-900 p-4 shadow-sm">
               <PredictionCard
                 matchId={activeMatchId}
@@ -980,7 +1038,7 @@ export default function HomePage({ onPushAlert }) {
             <div className="rounded-2xl border border-navy-750 bg-navy-900 p-4 shadow-sm">
               <LeaderboardPanel entries={leaderboard.slice(0, 5)} isLive={activeMatch?.status === 'live'} />
             </div>
-            <div className="flex flex-col rounded-2xl border border-navy-750 bg-navy-900 p-4 shadow-sm lg:min-h-0 lg:flex-1">
+            <div className="flex flex-col rounded-2xl border border-navy-750 bg-navy-900 p-4 shadow-sm">
               <FanChatPanel matchId={activeMatchId} initialMessages={[]} />
             </div>
             <div className="rounded-2xl border border-navy-750 bg-navy-900 p-4 shadow-sm">

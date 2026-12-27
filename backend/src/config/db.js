@@ -64,3 +64,33 @@ export const disconnectDatabase = async () => {
     await mongoose.disconnect();
   }
 };
+
+let reconnectTimer = null;
+
+/**
+ * Periodically retries MongoDB connection if startup failed (e.g. while Atlas IP
+ * allowlist propagates or network blips) and invokes `onConnected` once ready.
+ */
+export const startMongoReconnectLoop = (onConnected, intervalMs = 15_000) => {
+  if (reconnectTimer || isDbConnected()) return;
+  reconnectTimer = setInterval(async () => {
+    if (isDbConnected()) {
+      clearInterval(reconnectTimer);
+      reconnectTimer = null;
+      return;
+    }
+    const ok = await connectDatabase();
+    if (ok) {
+      clearInterval(reconnectTimer);
+      reconnectTimer = null;
+      if (typeof onConnected === 'function') onConnected();
+    }
+  }, intervalMs);
+};
+
+export const stopMongoReconnectLoop = () => {
+  if (reconnectTimer) {
+    clearInterval(reconnectTimer);
+    reconnectTimer = null;
+  }
+};

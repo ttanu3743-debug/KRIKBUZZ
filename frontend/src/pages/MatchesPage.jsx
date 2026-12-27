@@ -464,6 +464,11 @@ export default function MatchesPage() {
         {/* Headline Match Spotlight (Live first, else soonest upcoming match) */}
         {!isDedicatedCategoryPage && (() => {
           const spotlight = overview.live[0] || overview.upcoming[0];
+          if (!spotlight && overviewLoading) {
+            return (
+              <div className="h-[104px] animate-pulse rounded-2xl border border-navy-750 bg-navy-900" />
+            );
+          }
           if (!spotlight) return null;
           const isSpotLive = spotlight.status === 'live';
           const spotHref = isSpotLive
@@ -530,7 +535,7 @@ export default function MatchesPage() {
                   Live Now
                 </span>
                 <span className="font-stat text-xs font-semibold text-wicket-400">
-                  {overview.live.length}
+                  {counts.total?.live ?? overview.live.length}
                 </span>
               </div>
               {overviewLoading && overview.live.length === 0 ? (
@@ -558,6 +563,16 @@ export default function MatchesPage() {
                   ))}
                 </div>
               )}
+              <Link
+                to="/?match=demo"
+                className="mt-2.5 flex items-center justify-between gap-2 rounded-lg border border-amber-glow/40 bg-amber-glow/10 px-2.5 py-1.5 text-[11px] font-semibold text-amber-glow transition-colors hover:bg-amber-glow/20"
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="live-dot h-1.5 w-1.5 rounded-full bg-amber-glow" />
+                  Demo Live · IND vs AUS
+                </span>
+                <span className="font-stat text-[10px] uppercase tracking-wider">Open</span>
+              </Link>
             </div>
 
             {/* Upcoming Overview */}
@@ -567,10 +582,16 @@ export default function MatchesPage() {
                   Upcoming
                 </span>
                 <span className="font-stat text-xs font-semibold text-pitch-400">
-                  {overview.upcoming.length}
+                  {counts.total?.upcoming ?? overview.upcoming.length}
                 </span>
               </div>
-              {overview.upcoming.length === 0 ? (
+              {overviewLoading && overview.upcoming.length === 0 ? (
+                <div className="space-y-2 py-0.5">
+                  <div className="h-3.5 w-4/5 animate-pulse rounded bg-navy-800" />
+                  <div className="h-3.5 w-2/3 animate-pulse rounded bg-navy-800" />
+                  <div className="h-3.5 w-3/4 animate-pulse rounded bg-navy-800" />
+                </div>
+              ) : overview.upcoming.length === 0 ? (
                 <p className="text-[11px] text-[#6b7475]">No upcoming fixtures yet.</p>
               ) : (
                 <div className="space-y-1.5">
@@ -599,10 +620,16 @@ export default function MatchesPage() {
                   Recent Winners
                 </span>
                 <span className="font-stat text-xs font-semibold text-amber-glow">
-                  {overview.completed.length}
+                  {counts.total?.completed ?? overview.completed.length}
                 </span>
               </div>
-              {overview.completed.length === 0 ? (
+              {overviewLoading && overview.completed.length === 0 ? (
+                <div className="space-y-2 py-0.5">
+                  <div className="h-3.5 w-4/5 animate-pulse rounded bg-navy-800" />
+                  <div className="h-3.5 w-2/3 animate-pulse rounded bg-navy-800" />
+                  <div className="h-3.5 w-3/4 animate-pulse rounded bg-navy-800" />
+                </div>
+              ) : overview.completed.length === 0 ? (
                 <p className="text-[11px] text-[#6b7475]">No finished results yet.</p>
               ) : (
                 <div className="space-y-1.5">
@@ -730,7 +757,7 @@ export default function MatchesPage() {
         </div>
       </div>
 
-      {!providerConfigured && (
+      {!loading && !providerConfigured && (
         <p className="rounded-xl border border-navy-750 bg-navy-900 px-3.5 py-2 text-xs text-[#61746a]">
           Live match schedule updates automatically when connected.
         </p>

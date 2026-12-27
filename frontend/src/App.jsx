@@ -11,7 +11,12 @@ import {
   LeaderboardPage,
   PredictionsPage,
 } from './pages/SectionPages.jsx';
-import { LoginPage, SignupPage } from './pages/AuthPages.jsx';
+import {
+  ForgotPasswordPage,
+  LoginPage,
+  ResetPasswordPage,
+  SignupPage,
+} from './pages/AuthPages.jsx';
 import NotFoundPage from './pages/NotFoundPage.jsx';
 import { checkHealth } from './services/api.js';
 import { AuthProvider } from './context/AuthContext.jsx';
@@ -40,6 +45,8 @@ function AnimatedRoutes({ healthState, runHealthCheck, pushAlert }) {
         <Route path="/ask" element={<AskPage />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/signup" element={<SignupPage />} />
+        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+        <Route path="/reset-password" element={<ResetPasswordPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
     </div>

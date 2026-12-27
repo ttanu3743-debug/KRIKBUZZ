@@ -43,4 +43,9 @@ export const env = {
   cricketApiKey: (process.env.CRICKET_API_KEY || '').trim(),
   cricketApiBaseUrl: (process.env.CRICKET_API_BASE_URL || 'https://api.cricapi.com/v1').trim(),
   cricketSyncIntervalMs: parsePositiveInt(process.env.CRICKET_SYNC_INTERVAL_MS, 300_000),
+  smtpHost: (process.env.SMTP_HOST || '').trim(),
+  smtpPort: parsePositiveInt(process.env.SMTP_PORT, 587),
+  smtpUser: (process.env.SMTP_USER || '').trim(),
+  smtpPass: (process.env.SMTP_PASS || '').trim(),
+  smtpFrom: (process.env.SMTP_FROM || '').trim(),
 };

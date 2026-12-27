@@ -138,7 +138,7 @@ export function FanChatPanel({ matchId = 'demo', initialMessages = [] }) {
   return (
     <section
       aria-label="Fan chat"
-      className="flex flex-col lg:min-h-0 lg:flex-1"
+      className="flex flex-col"
     >
       <div className="mb-2.5 flex items-center justify-between border-b border-navy-800 pb-2">
         <div className="flex items-center gap-2">
@@ -157,7 +157,7 @@ export function FanChatPanel({ matchId = 'demo', initialMessages = [] }) {
         </span>
       </div>
 
-      <div className="max-h-60 space-y-2 overflow-y-auto rounded-xl border border-navy-800 bg-navy-850/40 p-2.5 lg:max-h-none lg:min-h-[160px] lg:flex-1">
+      <div className="max-h-60 space-y-2 overflow-y-auto rounded-xl border border-navy-800 bg-navy-850/40 p-2.5 lg:max-h-72">
         {messages.length === 0 ? (
           <p className="py-6 text-center text-[11px] text-[#61746a] dark:text-[#8ba094]">
             Quiet in the press box — start the discussion.

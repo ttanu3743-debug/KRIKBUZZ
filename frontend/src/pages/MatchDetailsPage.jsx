@@ -9,6 +9,7 @@ import { createMatchSocket } from '../services/socket.js';
 import { TeamLogo } from '../components/MatchBadges.jsx';
 import { ScorecardTabView } from '../components/ScorecardAndFielding.jsx';
 import SquadsTabView from '../components/SquadsTabView.jsx';
+import ChaseCalculator from '../components/ChaseCalculator.jsx';
 
 export default function MatchDetailsPage() {
   const { matchId } = useParams();
@@ -226,6 +227,7 @@ export default function MatchDetailsPage() {
           { id: 'squads', label: 'Players & Squads' },
           { id: 'scorecard', label: 'Scorecard' },
           { id: 'commentary', label: 'Commentary' },
+          { id: 'simulator', label: 'Simulator' },
         ].map((t) => (
           <button
             key={t.id}
@@ -296,6 +298,18 @@ export default function MatchDetailsPage() {
             No ball-by-ball commentary stored for this match yet.
           </div>
         ))}
+
+      {tab === 'simulator' && (() => {
+        const m = String(match?.statusText || '').match(/need\s+(\d+)\s+runs?\s+in\s+(\d+)\s+balls?/i);
+        return (
+          <ChaseCalculator
+            initialRunsNeeded={m ? Number(m[1]) : 63}
+            initialBallsLeft={m ? Number(m[2]) : 66}
+            initialWicketsLeft={Math.max(1, 10 - Number(match?.wickets || 4))}
+            matchLabel={`${match.battingTeam?.name || ''} vs ${match.bowlingTeam?.name || ''}`.trim()}
+          />
+        );
+      })()}
     </div>
   );
 }
